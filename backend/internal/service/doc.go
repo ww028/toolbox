@@ -131,7 +131,8 @@ func (s *Service) UpdateContent(ctx context.Context, owner string, id int64, con
 	}
 
 	sum := sha256.Sum256([]byte(content))
-	doc, err := s.store.UpdateContent(ctx, owner, id, content, len(content), hex.EncodeToString(sum[:]), baseRevision)
+	// 标题跟着正文的首个 H1 走；没有 H1 时传空，由 store 保留原标题
+	doc, err := s.store.UpdateContent(ctx, owner, id, content, len(content), hex.EncodeToString(sum[:]), extractH1(content), baseRevision)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
 	}
@@ -209,8 +210,8 @@ func (s *Service) GetShared(ctx context.Context, token string) (*store.Document,
 	return doc, err
 }
 
-// extractTitle 取正文中第一个一级标题；跳过代码围栏内的伪标题。
-func extractTitle(content, filename string) string {
+// extractH1 只取正文中第一个一级标题；跳过代码围栏内的伪标题，没有则返回空串。
+func extractH1(content string) string {
 	inFence := false
 	for _, line := range strings.Split(content, "\n") {
 		trimmed := strings.TrimSpace(line)
@@ -228,10 +229,16 @@ func extractTitle(content, filename string) string {
 			}
 		}
 	}
+	return ""
+}
 
+// extractTitle 取正文首个 H1，没有则回退到文件名。
+func extractTitle(content, filename string) string {
+	if title := extractH1(content); title != "" {
+		return title
+	}
 	base := filepath.Base(filename)
-	title := strings.TrimSuffix(base, filepath.Ext(base))
-	title = strings.TrimSpace(title)
+	title := strings.TrimSpace(strings.TrimSuffix(base, filepath.Ext(base)))
 	if title == "" {
 		return "未命名文档"
 	}

@@ -211,6 +211,7 @@ export const localRepository: DocumentRepository = {
     if (record.revision !== baseRevision) throw conflictError()
     const updated: DocRecord = {
       ...record,
+      title: extractTitle(content, record.filename),
       content,
       size: byteSize(content),
       revision: record.revision + 1,

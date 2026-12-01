@@ -469,3 +469,86 @@
     display: none;
   }
 }
+
+/* ---------- 编辑模式 ---------- */
+.reader-toolbar__dirty {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+}
+
+.reader-layout--editing {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 24px;
+}
+
+.reader-layout--editing-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reader-editor {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  align-self: start;
+}
+
+.reader-editor__input {
+  width: 100%;
+  min-height: calc(100vh - 180px);
+  padding: 16px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  color: var(--color-text);
+  font-family: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.75;
+  tab-size: 2;
+  resize: vertical;
+  outline: none;
+}
+
+.reader-editor__input:focus {
+  border-color: var(--color-accent);
+}
+
+.reader-conflict {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 10px 14px;
+  border: 1px solid #e6b422;
+  border-radius: var(--radius-md);
+  background: rgba(230, 180, 34, 0.12);
+  font-size: 13px;
+}
+
+.reader-conflict__actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+@media (max-width: 1080px) {
+  .reader-layout--editing,
+  .reader-layout--editing-solo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .reader-editor {
+    position: static;
+  }
+
+  .reader-editor__input {
+    min-height: 40vh;
+  }
+}

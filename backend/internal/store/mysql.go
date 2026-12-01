@@ -221,10 +221,11 @@ func (m *MySQL) UpdateTitle(ctx context.Context, owner string, id int64, title s
 	return m.Get(ctx, owner, id)
 }
 
-func (m *MySQL) UpdateContent(ctx context.Context, owner string, id int64, content string, size int, checksum string, baseRevision int) (*Document, error) {
+func (m *MySQL) UpdateContent(ctx context.Context, owner string, id int64, content string, size int, checksum string, title string, baseRevision int) (*Document, error) {
 	res, err := m.db.ExecContext(ctx,
-		"UPDATE document SET content = ?, size = ?, checksum = ?, revision = revision + 1 WHERE id = ? AND owner = ? AND revision = ?",
-		content, size, checksum, id, owner, baseRevision)
+		// title 为空（正文没有 H1）时保留原标题
+		"UPDATE document SET content = ?, size = ?, checksum = ?, title = IFNULL(NULLIF(?, ''), title), revision = revision + 1 WHERE id = ? AND owner = ? AND revision = ?",
+		content, size, checksum, title, id, owner, baseRevision)
 	if err != nil {
 		var myErr *mysql.MySQLError
 		if errors.As(err, &myErr) && myErr.Number == 1062 {

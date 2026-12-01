@@ -2,6 +2,14 @@ import type { ThemeMode } from '@/lib/theme'
 
 interface Props {
   fileName: string
+  editing: boolean
+  dirty: boolean
+  saving: boolean
+  onEdit: () => void
+  onSave: () => void
+  onCancel: () => void
+  previewVisible: boolean
+  onTogglePreview: () => void
   onDownload: () => void
   theme: ThemeMode
   fontSize: number
@@ -19,6 +27,14 @@ const WIDTH_MAX = 960
 
 export function ReaderToolbar({
   fileName,
+  editing,
+  dirty,
+  saving,
+  onEdit,
+  onSave,
+  onCancel,
+  previewVisible,
+  onTogglePreview,
   onDownload,
   theme,
   fontSize,
@@ -37,6 +53,7 @@ export function ReaderToolbar({
         <span className="reader-toolbar__filename" title={fileName}>
           {fileName}
         </span>
+        {editing && <span className="reader-toolbar__dirty">{dirty ? '未保存' : '已保存'}</span>}
       </div>
 
       <div className="reader-toolbar__right">
@@ -82,6 +99,24 @@ export function ReaderToolbar({
         <button type="button" className="toolbar-button" onClick={onDownload}>
           下载
         </button>
+
+        {editing ? (
+          <div className="toolbar-group">
+            <button type="button" className="toolbar-button" onClick={onTogglePreview}>
+              {previewVisible ? '隐藏预览' : '显示预览'}
+            </button>
+            <button type="button" className="toolbar-button" onClick={onCancel} disabled={saving}>
+              取消
+            </button>
+            <button type="button" className="primary-button primary-button--small" onClick={onSave} disabled={saving}>
+              {saving ? '保存中…' : '保存'}
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="toolbar-button" onClick={onEdit}>
+            编辑
+          </button>
+        )}
 
         <button type="button" className="toolbar-button" onClick={onToggleTheme}>
           {theme === 'dark' ? '浅色' : '深色'}

@@ -39,7 +39,7 @@ type Store interface {
 	Create(ctx context.Context, doc Document) (result *Document, created bool, err error)
 	UpdateTitle(ctx context.Context, owner string, id int64, title string) (*Document, error)
 	// UpdateContent 按版本号更新正文：baseRevision 与库里不一致时返回 ErrConflict。
-	UpdateContent(ctx context.Context, owner string, id int64, content string, size int, checksum string, baseRevision int) (*Document, error)
+	UpdateContent(ctx context.Context, owner string, id int64, content string, size int, checksum string, title string, baseRevision int) (*Document, error)
 	Delete(ctx context.Context, owner string, id int64) error
 	// EnsureAccount 登录后登记账号，created 表示这是该实例的第一个账号
 	EnsureAccount(ctx context.Context, uid, email string) (created bool, err error)
