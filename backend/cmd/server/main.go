@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ww028/toolbox/backend/internal/api"
+	"github.com/ww028/toolbox/backend/internal/auth"
 	"github.com/ww028/toolbox/backend/internal/service"
 	"github.com/ww028/toolbox/backend/internal/store"
 )
@@ -42,10 +43,15 @@ func main() {
 	maxUploadBytes := int64(maxMB) << 20
 	svc := service.New(st, maxUploadBytes)
 
+	authSvc, err := auth.NewFromEnv()
+	if err != nil {
+		log.Fatalf("初始化登录能力失败: %v", err)
+	}
+
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes),
+		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

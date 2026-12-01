@@ -122,11 +122,11 @@ func splitStatements(sqlText string) []string {
 	return out
 }
 
-func (m *MySQL) List(ctx context.Context, q string, offset, limit int) ([]Document, int, error) {
-	where := ""
-	args := []any{}
+func (m *MySQL) List(ctx context.Context, owner, q string, offset, limit int) ([]Document, int, error) {
+	where := " WHERE owner = ?"
+	args := []any{owner}
 	if q != "" {
-		where = " WHERE title LIKE ? OR filename LIKE ?"
+		where += " AND (title LIKE ? OR filename LIKE ?)"
 		like := "%" + q + "%"
 		args = append(args, like, like)
 	}
@@ -136,7 +136,7 @@ func (m *MySQL) List(ctx context.Context, q string, offset, limit int) ([]Docume
 		return nil, 0, err
 	}
 
-	query := "SELECT id, title, filename, size, checksum, revision, created_at, updated_at FROM document" +
+	query := "SELECT id, owner, title, filename, size, checksum, revision, created_at, updated_at FROM document" +
 		where + " ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?"
 	rows, err := m.db.QueryContext(ctx, query, append(args, limit, offset)...)
 	if err != nil {
@@ -147,7 +147,7 @@ func (m *MySQL) List(ctx context.Context, q string, offset, limit int) ([]Docume
 	items := make([]Document, 0, limit)
 	for rows.Next() {
 		var d Document
-		if err := rows.Scan(&d.ID, &d.Title, &d.Filename, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.Owner, &d.Title, &d.Filename, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, 0, err
 		}
 		items = append(items, d)
@@ -155,11 +155,11 @@ func (m *MySQL) List(ctx context.Context, q string, offset, limit int) ([]Docume
 	return items, total, rows.Err()
 }
 
-func (m *MySQL) Get(ctx context.Context, id int64) (*Document, error) {
+func (m *MySQL) Get(ctx context.Context, owner string, id int64) (*Document, error) {
 	var d Document
 	err := m.db.QueryRowContext(ctx,
-		"SELECT id, title, filename, content, size, checksum, revision, created_at, updated_at FROM document WHERE id = ?", id,
-	).Scan(&d.ID, &d.Title, &d.Filename, &d.Content, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt)
+		"SELECT id, owner, title, filename, content, size, checksum, revision, created_at, updated_at FROM document WHERE id = ? AND owner = ?", id, owner,
+	).Scan(&d.ID, &d.Owner, &d.Title, &d.Filename, &d.Content, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -171,12 +171,12 @@ func (m *MySQL) Get(ctx context.Context, id int64) (*Document, error) {
 
 func (m *MySQL) Create(ctx context.Context, doc Document) (*Document, bool, error) {
 	res, err := m.db.ExecContext(ctx,
-		`INSERT INTO document(title, filename, content, size, checksum) VALUES(?, ?, ?, ?, ?)`,
-		doc.Title, doc.Filename, doc.Content, doc.Size, doc.Checksum)
+		`INSERT INTO document(owner, title, filename, content, size, checksum) VALUES(?, ?, ?, ?, ?, ?)`,
+		doc.Owner, doc.Title, doc.Filename, doc.Content, doc.Size, doc.Checksum)
 	if err != nil {
 		var myErr *mysql.MySQLError
 		if errors.As(err, &myErr) && myErr.Number == 1062 {
-			existing, getErr := m.getByChecksum(ctx, doc.Checksum)
+			existing, getErr := m.getByChecksum(ctx, doc.Owner, doc.Checksum)
 			if getErr != nil {
 				return nil, false, getErr
 			}
@@ -189,42 +189,42 @@ func (m *MySQL) Create(ctx context.Context, doc Document) (*Document, bool, erro
 	if err != nil {
 		return nil, false, err
 	}
-	created, err := m.Get(ctx, id)
+	created, err := m.Get(ctx, doc.Owner, id)
 	if err != nil {
 		return nil, false, err
 	}
 	return created, true, nil
 }
 
-func (m *MySQL) getByChecksum(ctx context.Context, checksum string) (*Document, error) {
+func (m *MySQL) getByChecksum(ctx context.Context, owner, checksum string) (*Document, error) {
 	var d Document
 	err := m.db.QueryRowContext(ctx,
-		"SELECT id, title, filename, size, checksum, revision, created_at, updated_at FROM document WHERE checksum = ?", checksum,
-	).Scan(&d.ID, &d.Title, &d.Filename, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt)
+		"SELECT id, owner, title, filename, size, checksum, revision, created_at, updated_at FROM document WHERE owner = ? AND checksum = ?", owner, checksum,
+	).Scan(&d.ID, &d.Owner, &d.Title, &d.Filename, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
 	return &d, nil
 }
 
-func (m *MySQL) UpdateTitle(ctx context.Context, id int64, title string) (*Document, error) {
-	res, err := m.db.ExecContext(ctx, "UPDATE document SET title = ? WHERE id = ?", title, id)
+func (m *MySQL) UpdateTitle(ctx context.Context, owner string, id int64, title string) (*Document, error) {
+	res, err := m.db.ExecContext(ctx, "UPDATE document SET title = ? WHERE id = ? AND owner = ?", title, id, owner)
 	if err != nil {
 		return nil, err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		// 值未变化时 RowsAffected 可能为 0，需要再确认存在性
-		if _, err := m.Get(ctx, id); err != nil {
+		if _, err := m.Get(ctx, owner, id); err != nil {
 			return nil, err
 		}
 	}
-	return m.Get(ctx, id)
+	return m.Get(ctx, owner, id)
 }
 
-func (m *MySQL) UpdateContent(ctx context.Context, id int64, content string, size int, checksum string, baseRevision int) (*Document, error) {
+func (m *MySQL) UpdateContent(ctx context.Context, owner string, id int64, content string, size int, checksum string, baseRevision int) (*Document, error) {
 	res, err := m.db.ExecContext(ctx,
-		"UPDATE document SET content = ?, size = ?, checksum = ?, revision = revision + 1 WHERE id = ? AND revision = ?",
-		content, size, checksum, id, baseRevision)
+		"UPDATE document SET content = ?, size = ?, checksum = ?, revision = revision + 1 WHERE id = ? AND owner = ? AND revision = ?",
+		content, size, checksum, id, owner, baseRevision)
 	if err != nil {
 		var myErr *mysql.MySQLError
 		if errors.As(err, &myErr) && myErr.Number == 1062 {
@@ -235,16 +235,16 @@ func (m *MySQL) UpdateContent(ctx context.Context, id int64, content string, siz
 
 	if n, _ := res.RowsAffected(); n == 0 {
 		// 没更新到：要么文档不在，要么版本已变
-		if _, err := m.Get(ctx, id); errors.Is(err, ErrNotFound) {
+		if _, err := m.Get(ctx, owner, id); errors.Is(err, ErrNotFound) {
 			return nil, ErrNotFound
 		}
 		return nil, ErrConflict
 	}
-	return m.Get(ctx, id)
+	return m.Get(ctx, owner, id)
 }
 
-func (m *MySQL) Delete(ctx context.Context, id int64) error {
-	res, err := m.db.ExecContext(ctx, "DELETE FROM document WHERE id = ?", id)
+func (m *MySQL) Delete(ctx context.Context, owner string, id int64) error {
+	res, err := m.db.ExecContext(ctx, "DELETE FROM document WHERE id = ? AND owner = ?", id, owner)
 	if err != nil {
 		return err
 	}
@@ -252,4 +252,30 @@ func (m *MySQL) Delete(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// EnsureAccount 登录后登记账号；插入成功说明这是该实例的第一个账号。
+func (m *MySQL) EnsureAccount(ctx context.Context, uid, email string) (bool, error) {
+	res, err := m.db.ExecContext(ctx,
+		`INSERT INTO account(uid, email) VALUES(?, ?)
+		 ON DUPLICATE KEY UPDATE email = VALUES(email), last_login_at = CURRENT_TIMESTAMP`,
+		uid, email)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	// 新插入返回 1；更新已有行返回 2（或 0，若值完全相同）
+	return n == 1, nil
+}
+
+// ClaimUnowned 把存量无主文档划给第一个登录的账号。
+func (m *MySQL) ClaimUnowned(ctx context.Context, uid string) (int64, error) {
+	res, err := m.db.ExecContext(ctx, "UPDATE document SET owner = ? WHERE owner = ''", uid)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }

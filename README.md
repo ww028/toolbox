@@ -23,7 +23,7 @@
 |---|---|---|
 | 数据存放 | MySQL，多设备一致 | 浏览器 IndexedDB |
 | 登录 | 邮箱验证码 | 不需要 |
-| 共享只读链接 | 支持（多用户） | 不支持 |
+| 共享只读链接 | 支持（下一步接入） | 不支持 |
 | 备份 | 备份数据库 | 导出 / 导入 JSON |
 | 产物 | Go 单文件 + `frontend/dist` | `frontend/dist-local` 纯静态 |
 
@@ -57,8 +57,9 @@ cd backend && go build -o ../toolbox-server ./cmd/server && cd ..
 # 2) 前端：生成静态文件
 cd frontend && corepack enable && pnpm install && pnpm build && cd ..
 
-# 3) 起后端（首次启动自动建库建表）
+# 3) 起后端（首次启动自动建库建表；登录密钥首次生成后要固定保存）
 MYSQL_DSN='root:密码@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local' \
+AUTH_SECRET="$(openssl rand -hex 32)" AUTH_UID_SALT="$(openssl rand -hex 32)" \
 PORT=18080 ./toolbox-server
 ```
 
@@ -80,6 +81,8 @@ After=network.target mysql.service
 [Service]
 ExecStart=/opt/toolbox/toolbox-server
 Environment=MYSQL_DSN=root:密码@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local
+Environment=AUTH_SECRET=换成固定密钥
+Environment=AUTH_UID_SALT=换成固定盐（不可更换）
 Restart=always
 
 [Install]
@@ -195,7 +198,29 @@ cd frontend && pnpm build   # 输出 frontend/dist
 | `MYSQL_DSN` | `root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local` | 连接串 |
 | `MAX_UPLOAD_MB` | `10` | 单文件大小上限 |
 
+登录相关（服务器版必填前两项，否则文件接口会返回 503）：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `AUTH_SECRET` | 无 | 签名 Cookie 的密钥；轮换后所有人需重新登录，数据不受影响 |
+| `AUTH_UID_SALT` | 无 | 由邮箱派生账号 ID 的盐；**必须长期固定**，换了等于账号对不上 |
+| `AUTH_SESSION_DAYS` | `30` | 登录态有效期（天） |
+| `AUTH_CODE_TTL_SECONDS` | `600` | 验证码有效期（秒） |
+| `AUTH_ALLOWED_EMAILS` | 空 | 逗号分隔的白名单，空表示不限制；自托管建议填上 |
+| `AUTH_EMAIL_PROVIDER` | `resend` | 发信方式：`resend` / `dev`（只打日志） |
+| `RESEND_API_KEY` / `AUTH_EMAIL_FROM` | 无 | Resend 凭据与发件地址，如 `Toolbox <login@send.example.com>` |
+| `AUTH_COOKIE_SECURE` | `0` | 走 HTTPS 时设为 `1` |
+| `AUTH_DEV_LOGIN` | `0` | `1` 时登录页出现「跳过验证码」入口，仅本地联调使用 |
+| `AUTH_DEV_CODE` | `0` | `1` 时把验证码写服务端日志 |
+
 前端构建期可选 `VITE_API_BASE`，默认 `/api/v1`（同域部署无需设置）。
+
+### 登录与账号
+
+- 首次启动设好 `AUTH_SECRET`、`AUTH_UID_SALT` 后，登录页用邮箱收 6 位验证码；第一次登录自动建账号
+- 若库里已有登录前上传的文档（`owner` 为空），**第一个登录的账号会自动接手**，之后的账号互相看不到对方文件
+- 还没有发信通道时，用 `AUTH_DEV_LOGIN=1 AUTH_DEV_CODE=1` 启动，登录页会出现「跳过验证码，直接登录」，输入任意合法邮箱即可，验证码同时打到日志
+- 登录态是 HMAC 签名 Cookie，不建会话表；退出只是清 Cookie，要强制全员下线就轮换 `AUTH_SECRET`
 
 ## API
 
@@ -210,6 +235,18 @@ cd frontend && pnpm build   # 输出 frontend/dist
 | PATCH | `/files/{id}` | 改名 |
 | PUT | `/files/{id}/content` | 保存正文，`baseRevision` 乐观锁 |
 | DELETE | `/files/{id}` | 删除 |
+
+认证（`/auth` 均为同源 JSON，Cookie 名为 `toolbox_session`）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/auth/request` | 发送验证码 `{email}`，带 60 秒冷却 |
+| POST | `/auth/verify` | 校验验证码 `{email, code}`，成功后下发 Cookie |
+| POST | `/auth/dev-login` | 仅 `AUTH_DEV_LOGIN=1`：跳过验证码直接登录，本地联调用 |
+| GET | `/auth/me` | 是否已登录、是否开启开发登录 |
+| POST | `/auth/logout` | 清 Cookie |
+
+文件接口全部要求登录，未登录返回 `401 unauthenticated`。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 

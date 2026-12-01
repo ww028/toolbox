@@ -2,12 +2,19 @@ import { createBrowserRouter, createHashRouter } from 'react-router-dom'
 import { isLocalMode } from '@/lib/repo'
 import DefaultLayout from '@/layouts/DefaultLayout'
 import Home from '@/pages/Home'
+import LoginPage from '@/pages/Login'
+import { RequireAuth } from '@/lib/auth'
 import MarkdownReaderPage from '@/tools/markdown-reader'
 
 const routes = [
+  { path: '/login', element: <LoginPage /> },
   {
     path: '/',
-    element: <DefaultLayout />,
+    element: (
+      <RequireAuth>
+        <DefaultLayout />
+      </RequireAuth>
+    ),
     children: [
       { index: true, element: <Home /> },
       { path: 'tools/markdown-reader', element: <MarkdownReaderPage /> },

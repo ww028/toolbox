@@ -1,6 +1,6 @@
 # 双形态与数据访问层
 
-> 状态：**阶段 1 已实现**（纯前端版可用）；阶段 2 认证、阶段 3 共享只读链接待接入。
+> 状态：**阶段 1、2 已实现**（纯前端版、邮箱验证码登录 + 账号隔离）；阶段 3 共享只读链接待接入。
 > 目标：同一份代码同时支持「纯前端单机版」和「服务器多用户版」，不分分支维护。
 
 ## 1. 为什么不分分支
@@ -43,7 +43,15 @@ exportAll?() / importAll?(file)                        // 仅本地版实现
 
 ## 4. 服务器版（阶段 2 起）
 
-沿用 `model-hub` 的认证内核：邮箱 6 位验证码 → HMAC 签名 Cookie（`vbox_session`），`uid = HMAC(AUTH_UID_SALT, "email:"+email)[:32]`，无用户表、无 Redis。
+沿用 `model-hub` 的认证内核：邮箱 6 位验证码 → HMAC 签名 Cookie（`toolbox_session`），`uid = HMAC(AUTH_UID_SALT, "email:"+email)[:32]`，鉴权本身不依赖用户表、不依赖 Redis。
+
+已实现：`/api/v1/auth/{request,verify,dev-login,me,logout}`、`requireAuth` 中间件、`owner` 过滤（列表/详情/改名/保存/删除/下载全部带 owner）、首个账号自动认领无主文档。
+
+本地联调（暂无发信通道）：
+```bash
+AUTH_DEV_LOGIN=1 AUTH_DEV_CODE=1 go run ./cmd/server
+```
+登录页会出现「跳过验证码，直接登录」，接口 `/auth/me` 返回 `devLoginEnabled: true` 时前端才展示该入口。
 
 数据层改动：
 
@@ -66,4 +74,6 @@ exportAll?() / importAll?(file)                        // 仅本地版实现
 - [x] 纯静态产物上传 → 列表 → 阅读 → 勾选写回 → 刷新保留
 - [x] 导出备份入口可用（notice 提示）
 - [x] 服务器版页面行为不变（走 HttpRepository）
-- [ ] 登录、owner 隔离、共享链接
+- [x] 邮箱验证码登录（dev-login 可跳过发信）、账号登记与 owner 隔离
+- [x] 首个账号自动认领存量文档；第二个账号看不到别人的文件
+- [ ] 共享只读链接

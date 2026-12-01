@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ww028/toolbox/backend/internal/auth"
 	"github.com/ww028/toolbox/backend/internal/service"
 	"github.com/ww028/toolbox/backend/internal/store"
 )
@@ -26,29 +27,40 @@ const (
 
 type Server struct {
 	svc       *service.Service
+	auth      *auth.Service
 	maxUpload int64
 	maxBody   int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
 	s := &Server{
 		svc:       svc,
+		auth:      authSvc,
 		maxUpload: maxUploadBytes,
 		maxBody:   defaultMaxRequestBytes,
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
-	mux.HandleFunc("GET /api/v1/files", s.listFiles)
-	mux.HandleFunc("POST /api/v1/files", s.uploadFiles)
-	mux.HandleFunc("GET /api/v1/files/{id}", s.getFile)
-	mux.HandleFunc("GET /api/v1/files/{id}/raw", s.rawFile)
-	mux.HandleFunc("PATCH /api/v1/files/{id}", s.renameFile)
-	mux.HandleFunc("PUT /api/v1/files/{id}/content", s.updateContent)
-	mux.HandleFunc("DELETE /api/v1/files/{id}", s.deleteFile)
+
+	// 认证：均为同源 JSON 接口，未登录返回 401
+	mux.HandleFunc("POST /api/v1/auth/request", s.authRequest)
+	mux.HandleFunc("POST /api/v1/auth/verify", s.authVerify)
+	mux.HandleFunc("POST /api/v1/auth/dev-login", s.authDevLogin)
+	mux.HandleFunc("GET /api/v1/auth/me", s.authMe)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.authLogout)
+
+	// 文件接口全部要求登录，owner 由 Cookie 派生，库里不存明文邮箱
+	mux.HandleFunc("GET /api/v1/files", s.requireAuth(s.listFiles))
+	mux.HandleFunc("POST /api/v1/files", s.requireAuth(s.uploadFiles))
+	mux.HandleFunc("GET /api/v1/files/{id}", s.requireAuth(s.getFile))
+	mux.HandleFunc("GET /api/v1/files/{id}/raw", s.requireAuth(s.rawFile))
+	mux.HandleFunc("PATCH /api/v1/files/{id}", s.requireAuth(s.renameFile))
+	mux.HandleFunc("PUT /api/v1/files/{id}/content", s.requireAuth(s.updateContent))
+	mux.HandleFunc("DELETE /api/v1/files/{id}", s.requireAuth(s.deleteFile))
 	return mux
 }
 
@@ -83,7 +95,7 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 	page := parseInt(q.Get("page"), 1)
 	pageSize := parseInt(q.Get("pageSize"), defaultPageSize)
 
-	result, err := s.svc.List(r.Context(), q.Get("q"), page, pageSize)
+	result, err := s.svc.List(r.Context(), ownerOf(r), q.Get("q"), page, pageSize)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -136,7 +148,7 @@ func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 
-		doc, created, err := s.svc.Upload(r.Context(), header.Filename, data)
+		doc, created, err := s.svc.Upload(r.Context(), ownerOf(r), header.Filename, data)
 		if err != nil {
 			var bizErr *service.Error
 			if errors.As(err, &bizErr) {
@@ -192,7 +204,7 @@ func (s *Server) getFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	doc, err := s.svc.Get(r.Context(), id)
+	doc, err := s.svc.Get(r.Context(), ownerOf(r), id)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -205,7 +217,7 @@ func (s *Server) rawFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	doc, err := s.svc.Get(r.Context(), id)
+	doc, err := s.svc.Get(r.Context(), ownerOf(r), id)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -231,7 +243,7 @@ func (s *Server) renameFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := s.svc.UpdateTitle(r.Context(), id, body.Title)
+	doc, err := s.svc.UpdateTitle(r.Context(), ownerOf(r), id, body.Title)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -259,7 +271,7 @@ func (s *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	doc, err := s.svc.UpdateContent(r.Context(), id, body.Content, body.BaseRevision)
+	doc, err := s.svc.UpdateContent(r.Context(), ownerOf(r), id, body.Content, body.BaseRevision)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -272,7 +284,7 @@ func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.svc.Delete(r.Context(), id); err != nil {
+	if err := s.svc.Delete(r.Context(), ownerOf(r), id); err != nil {
 		writeServerError(w, err)
 		return
 	}

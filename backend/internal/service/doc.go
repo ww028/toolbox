@@ -51,7 +51,7 @@ type Page struct {
 	PageSize int
 }
 
-func (s *Service) List(ctx context.Context, q string, page, pageSize int) (*Page, error) {
+func (s *Service) List(ctx context.Context, owner, q string, page, pageSize int) (*Page, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -59,15 +59,15 @@ func (s *Service) List(ctx context.Context, q string, page, pageSize int) (*Page
 		pageSize = 20
 	}
 
-	items, total, err := s.store.List(ctx, strings.TrimSpace(q), (page-1)*pageSize, pageSize)
+	items, total, err := s.store.List(ctx, owner, strings.TrimSpace(q), (page-1)*pageSize, pageSize)
 	if err != nil {
 		return nil, err
 	}
 	return &Page{Items: items, Total: total, Page: page, PageSize: pageSize}, nil
 }
 
-func (s *Service) Get(ctx context.Context, id int64) (*store.Document, error) {
-	doc, err := s.store.Get(ctx, id)
+func (s *Service) Get(ctx context.Context, owner string, id int64) (*store.Document, error) {
+	doc, err := s.store.Get(ctx, owner, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
 	}
@@ -75,7 +75,7 @@ func (s *Service) Get(ctx context.Context, id int64) (*store.Document, error) {
 }
 
 // Upload 校验并入库；同内容重复上传返回已有记录，created=false。
-func (s *Service) Upload(ctx context.Context, filename string, data []byte) (*store.Document, bool, error) {
+func (s *Service) Upload(ctx context.Context, owner, filename string, data []byte) (*store.Document, bool, error) {
 	ext := strings.ToLower(filepath.Ext(filename))
 	if !allowedExt[ext] {
 		return nil, false, ErrUnsupportedType
@@ -94,6 +94,7 @@ func (s *Service) Upload(ctx context.Context, filename string, data []byte) (*st
 
 	sum := sha256.Sum256([]byte(content))
 	doc := store.Document{
+		Owner:    owner,
 		Title:    extractTitle(content, filename),
 		Filename: sanitizeFilename(filename),
 		Content:  content,
@@ -103,12 +104,12 @@ func (s *Service) Upload(ctx context.Context, filename string, data []byte) (*st
 	return s.store.Create(ctx, doc)
 }
 
-func (s *Service) UpdateTitle(ctx context.Context, id int64, title string) (*store.Document, error) {
+func (s *Service) UpdateTitle(ctx context.Context, owner string, id int64, title string) (*store.Document, error) {
 	title = strings.TrimSpace(title)
 	if utf8.RuneCountInString(title) < 1 || utf8.RuneCountInString(title) > 200 {
 		return nil, ErrInvalidTitle
 	}
-	doc, err := s.store.UpdateTitle(ctx, id, title)
+	doc, err := s.store.UpdateTitle(ctx, owner, id, title)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
 	}
@@ -116,7 +117,7 @@ func (s *Service) UpdateTitle(ctx context.Context, id int64, title string) (*sto
 }
 
 // UpdateContent 保存正文（目前主要用于勾选任务状态），带版本号乐观锁。
-func (s *Service) UpdateContent(ctx context.Context, id int64, content string, baseRevision int) (*store.Document, error) {
+func (s *Service) UpdateContent(ctx context.Context, owner string, id int64, content string, baseRevision int) (*store.Document, error) {
 	if int64(len(content)) > s.maxBytes {
 		return nil, newError("file_too_large", "内容超过 "+humanMB(s.maxBytes))
 	}
@@ -128,7 +129,7 @@ func (s *Service) UpdateContent(ctx context.Context, id int64, content string, b
 	}
 
 	sum := sha256.Sum256([]byte(content))
-	doc, err := s.store.UpdateContent(ctx, id, content, len(content), hex.EncodeToString(sum[:]), baseRevision)
+	doc, err := s.store.UpdateContent(ctx, owner, id, content, len(content), hex.EncodeToString(sum[:]), baseRevision)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
 	}
@@ -141,12 +142,28 @@ func (s *Service) UpdateContent(ctx context.Context, id int64, content string, b
 	return doc, err
 }
 
-func (s *Service) Delete(ctx context.Context, id int64) error {
-	err := s.store.Delete(ctx, id)
+func (s *Service) Delete(ctx context.Context, owner string, id int64) error {
+	err := s.store.Delete(ctx, owner, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotFound
 	}
 	return err
+}
+
+// EnsureAccount 登记账号；实例里第一个账号会接手登录前留下的无主文档。
+func (s *Service) EnsureAccount(ctx context.Context, uid, email string) (bool, int64, error) {
+	created, err := s.store.EnsureAccount(ctx, uid, email)
+	if err != nil {
+		return false, 0, err
+	}
+	if !created {
+		return false, 0, nil
+	}
+	claimed, err := s.store.ClaimUnowned(ctx, uid)
+	if err != nil {
+		return true, 0, err
+	}
+	return true, claimed, nil
 }
 
 // extractTitle 取正文中第一个一级标题；跳过代码围栏内的伪标题。
