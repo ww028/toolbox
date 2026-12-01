@@ -35,24 +35,88 @@ docker compose up -d --build
 
 打开 <http://localhost:8080>。
 
-首次启动后端会自动建库建表；数据存在 `mysql-data` 卷里，`docker compose down` 不会丢，删卷才会清空。
+首次启动后端会自动建库建表（可能要等 MySQL 初始化完，`docker compose logs -f backend` 可看进度）；数据存在 `mysql-data` 卷里，`docker compose down` 不会丢，`down -v` 删卷才会清空。
+
+`.env.example` 里可改的项：
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `WEB_PORT` | `8080` | 宿主机访问端口 |
+| `MYSQL_ROOT_PASSWORD` | `change-me-root` | MySQL root 密码 |
+| `MYSQL_USER` / `MYSQL_PASSWORD` | `toolbox` / `change-me` | 应用账号（后端 DSN 自动复用） |
+| `MAX_UPLOAD_MB` | `10` | 单文件上传上限 |
 
 ## 本地开发
 
-前置：Go 1.24+、Node 22+、pnpm 10+、本地 MySQL 8。
+前置：Go 1.24+、Node 22+、pnpm 10+、MySQL 8。先确认版本：
 
 ```bash
-# 后端（默认 127.0.0.1:3306，root 免密，库名 toolbox，启动时自动创建）
-cd backend
-MYSQL_DSN='root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local' go run ./cmd/server
+go version        # go1.24 以上
+node -v           # v22 以上
+corepack enable   # 没装 pnpm 时先开 corepack
+pnpm -v           # 10 以上
+mysql --version   # 8.0 以上
+```
 
-# 前端
+### 1. 准备 MySQL
+
+本机已有 MySQL 可跳过。没有的话用 Docker 起一个：
+
+```bash
+docker run -d --name toolbox-mysql -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=toolbox mysql:8.4
+```
+
+库表不用手动建：后端启动时若库不存在会自动 `CREATE DATABASE`，再按 `backend/migrations/` 里的 SQL 建表。
+
+### 2. 后端（终端 A）
+
+```bash
+cd backend
+go run ./cmd/server
+```
+
+默认连 `root:@tcp(127.0.0.1:3306)/toolbox`（root 免密）。如果你的 MySQL 有密码或不在 3306，改 DSN：
+
+```bash
+MYSQL_DSN='root:你的密码@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local' go run ./cmd/server
+```
+
+看到 `backend listening on :18080` 就是起来了，可以先验证接口：
+
+```bash
+curl http://127.0.0.1:18080/api/v1/files   # 期望 {"items":[],"page":1,"pageSize":20,"total":0}
+```
+
+### 3. 前端（终端 B）
+
+```bash
 cd frontend
 pnpm install
 pnpm dev
 ```
 
-打开 <http://localhost:5173>。开发态 `/api` 由 Vite 代理到后端。
+打开 <http://localhost:5173>。开发态 `/api` 由 Vite 代理到 `127.0.0.1:18080`，改了后端端口要同步改 `frontend/vite.config.ts` 里的 proxy。
+
+### 不用 Docker 的正式部署
+
+```bash
+# 后端：编译成单文件，DSN 指向你的库
+cd backend && go build -o ../toolbox-server ./cmd/server && MYSQL_DSN='...' ../toolbox-server
+
+# 前端：静态产物
+cd frontend && pnpm build   # 输出 frontend/dist
+```
+
+把 `dist/` 交给 Nginx 托管，并把 `/api/` 反代到后端即可。`frontend/nginx.conf` 就是一份现成配置（SPA 回退 + `/api/` 反代 + 32m 上传上限），可以直接照抄改域名。
+
+## 常见问题
+
+- **上传报 413**：超过 `MAX_UPLOAD_MB`，若走 Nginx 还要同步调大 `client_max_body_size`，两处一起改。
+- **页面能开但接口 404 / 请求失败**：后端端口（默认 `18080`）与 `vite.config.ts` 里的 proxy 不一致；默认没用 `8080` 是因为它常被别的服务占用。
+- **连不上 MySQL**：`localhost` 在部分系统会走 IPv6 导致 `connection refused`，把 DSN 里的主机写成 `127.0.0.1`。
+- **compose 起来后 502**：MySQL 首次初始化较慢，等健康检查通过；`docker compose logs -f backend` 看是否在重试连库。
+- **Windows**：用 Git Bash 或 WSL 执行上面的命令，DSN 写法相同。
 
 ## 配置
 
