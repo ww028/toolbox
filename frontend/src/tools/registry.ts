@@ -1,0 +1,23 @@
+export type ToolStatus = 'planned' | 'building' | 'ready'
+
+export interface ToolMeta {
+  /** URL 片段，同时是 src/tools 下的目录名 */
+  slug: string
+  name: string
+  description: string
+  status: ToolStatus
+}
+
+/**
+ * 工具注册表：唯一需要手工维护的清单。
+ * 新增工具时在这里加一条，侧栏、首页、路由会一起生效
+ * （路由仍需在 router/index.tsx 挂一行，避免动态 import 路径的模糊性）。
+ */
+export const TOOLS: ToolMeta[] = [
+  {
+    slug: 'markdown-reader',
+    name: 'Markdown 阅读器',
+    description: '把 Markdown 渲染成接近飞书文档的阅读体验，支持目录、代码高亮、公式。',
+    status: 'ready',
+  },
+]

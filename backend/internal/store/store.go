@@ -1,0 +1,42 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+var (
+	ErrNotFound = errors.New("store: document not found")
+	// ErrConflict 表示乐观锁失败：记录已被其他请求改动
+	ErrConflict = errors.New("store: document modified")
+	// ErrChecksumConflict 表示新内容与另一篇文档重复
+	ErrChecksumConflict = errors.New("store: checksum conflicts with another document")
+)
+
+// Document 是一条 Markdown 文档记录。
+type Document struct {
+	ID       int64
+	Title    string
+	Filename string
+	Content  string
+	Size     int
+	Checksum string
+	// Revision 每次正文变更 +1，用作乐观锁版本号（比秒级的 updated_at 可靠）
+	Revision  int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Store 是数据访问接口，MySQL 实现见 mysql.go。
+// 抽成接口是为了单测替换，以及将来换库时不动 service。
+type Store interface {
+	List(ctx context.Context, q string, offset, limit int) ([]Document, int, error)
+	Get(ctx context.Context, id int64) (*Document, error)
+	// Create 写入一条记录；若 checksum 已存在则返回已有记录且 created=false。
+	Create(ctx context.Context, doc Document) (result *Document, created bool, err error)
+	UpdateTitle(ctx context.Context, id int64, title string) (*Document, error)
+	// UpdateContent 按版本号更新正文：baseRevision 与库里不一致时返回 ErrConflict。
+	UpdateContent(ctx context.Context, id int64, content string, size int, checksum string, baseRevision int) (*Document, error)
+	Delete(ctx context.Context, id int64) error
+}

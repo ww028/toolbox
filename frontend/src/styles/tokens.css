@@ -1,0 +1,62 @@
+/* 设计令牌：颜色、字号、间距、圆角。
+   “像飞书”的观感全部从这些变量推出来，不散落在组件里。 */
+:root {
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-bg-subtle: #f7f8fa;
+  --color-bg-elevated: #ffffff;
+  --color-text: #1f2329;
+  --color-text-secondary: #646a73;
+  --color-text-tertiary: #8f959e;
+  --color-border: #dee0e3;
+  --color-border-light: #eff0f1;
+  --color-accent: #3370ff;
+  --color-accent-soft: #e1eaff;
+  --color-danger: #f54a45;
+  --color-success: #2ea121;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+
+  --leading-body: 1.75;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --sidebar-width: 220px;
+  --content-max-width: 760px;
+  --shadow-card: 0 1px 3px rgba(31, 35, 41, 0.06);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #1a1a1c;
+  --color-bg-subtle: #232326;
+  --color-bg-elevated: #232326;
+  --color-text: #e8e9ea;
+  --color-text-secondary: #a6a9ad;
+  --color-text-tertiary: #7b7f85;
+  --color-border: #35373b;
+  --color-border-light: #2b2d30;
+  --color-accent: #4e83fd;
+  --color-accent-soft: #1f2d4d;
+  --color-danger: #ff6b66;
+  --color-success: #4fc46a;
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
+}

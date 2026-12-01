@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/ww028/toolbox/backend/internal/api"
+	"github.com/ww028/toolbox/backend/internal/service"
+	"github.com/ww028/toolbox/backend/internal/store"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	dsn := getenv("MYSQL_DSN", store.DefaultDSN())
+	if err := store.EnsureDatabase(dsn); err != nil {
+		log.Fatalf("初始化数据库失败: %v", err)
+	}
+
+	st, err := store.Open(dsn)
+	if err != nil {
+		log.Fatalf("连接数据库失败: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	if err := st.Migrate(ctx); err != nil {
+		log.Fatalf("执行数据库迁移失败: %v", err)
+	}
+
+	maxMB := 10
+	if v, err := strconv.Atoi(os.Getenv("MAX_UPLOAD_MB")); err == nil && v > 0 {
+		maxMB = v
+	}
+	maxUploadBytes := int64(maxMB) << 20
+	svc := service.New(st, maxUploadBytes)
+
+	port := getenv("PORT", "18080")
+	srv := &http.Server{
+		Addr:              ":" + port,
+		Handler:           api.NewRouter(svc, maxUploadBytes),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       90 * time.Second,
+	}
+
+	go func() {
+		log.Printf("backend listening on %s (max upload %dMB)", srv.Addr, maxMB)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("监听失败: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("正在关闭服务")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("关闭服务失败: %v", err)
+	}
+}
+
+func getenv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

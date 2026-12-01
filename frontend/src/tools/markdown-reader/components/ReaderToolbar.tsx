@@ -1,0 +1,92 @@
+import type { ThemeMode } from '@/lib/theme'
+
+interface Props {
+  fileName: string
+  downloadUrl: string
+  theme: ThemeMode
+  fontSize: number
+  width: number
+  onBack: () => void
+  onToggleTheme: () => void
+  onFontSizeChange: (next: number) => void
+  onWidthChange: (next: number) => void
+}
+
+const FONT_MIN = 14
+const FONT_MAX = 20
+const WIDTH_MIN = 640
+const WIDTH_MAX = 960
+
+export function ReaderToolbar({
+  fileName,
+  downloadUrl,
+  theme,
+  fontSize,
+  width,
+  onBack,
+  onToggleTheme,
+  onFontSizeChange,
+  onWidthChange,
+}: Props) {
+  return (
+    <div className="reader-toolbar">
+      <div className="reader-toolbar__left">
+        <button type="button" className="ghost-button" onClick={onBack}>
+          ← 返回
+        </button>
+        <span className="reader-toolbar__filename" title={fileName}>
+          {fileName}
+        </span>
+      </div>
+
+      <div className="reader-toolbar__right">
+        <div className="toolbar-group">
+          <button
+            type="button"
+            className="toolbar-button"
+            disabled={fontSize <= FONT_MIN}
+            onClick={() => onFontSizeChange(Math.max(FONT_MIN, fontSize - 1))}
+          >
+            A-
+          </button>
+          <span className="toolbar-value">{fontSize}</span>
+          <button
+            type="button"
+            className="toolbar-button"
+            disabled={fontSize >= FONT_MAX}
+            onClick={() => onFontSizeChange(Math.min(FONT_MAX, fontSize + 1))}
+          >
+            A+
+          </button>
+        </div>
+
+        <div className="toolbar-group">
+          <button
+            type="button"
+            className="toolbar-button"
+            disabled={width <= WIDTH_MIN}
+            onClick={() => onWidthChange(Math.max(WIDTH_MIN, width - 80))}
+          >
+            窄
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            disabled={width >= WIDTH_MAX}
+            onClick={() => onWidthChange(Math.min(WIDTH_MAX, width + 80))}
+          >
+            宽
+          </button>
+        </div>
+
+        <a className="toolbar-button" href={downloadUrl} download>
+          下载
+        </a>
+
+        <button type="button" className="toolbar-button" onClick={onToggleTheme}>
+          {theme === 'dark' ? '浅色' : '深色'}
+        </button>
+      </div>
+    </div>
+  )
+}

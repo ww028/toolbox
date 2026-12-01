@@ -1,0 +1,350 @@
+// Package api 定义对外 HTTP 契约：参数解析、错误映射、响应编码。
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ww028/toolbox/backend/internal/service"
+	"github.com/ww028/toolbox/backend/internal/store"
+)
+
+const (
+	defaultPageSize        = 20
+	defaultMaxUploadBytes  = 10 << 20
+	defaultMaxRequestBytes = 20 << 20
+)
+
+type Server struct {
+	svc       *service.Service
+	maxUpload int64
+	maxBody   int64
+}
+
+func NewRouter(svc *service.Service, maxUploadBytes int64) http.Handler {
+	if maxUploadBytes <= 0 {
+		maxUploadBytes = defaultMaxUploadBytes
+	}
+	s := &Server{
+		svc:       svc,
+		maxUpload: maxUploadBytes,
+		maxBody:   defaultMaxRequestBytes,
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /api/v1/files", s.listFiles)
+	mux.HandleFunc("POST /api/v1/files", s.uploadFiles)
+	mux.HandleFunc("GET /api/v1/files/{id}", s.getFile)
+	mux.HandleFunc("GET /api/v1/files/{id}/raw", s.rawFile)
+	mux.HandleFunc("PATCH /api/v1/files/{id}", s.renameFile)
+	mux.HandleFunc("PUT /api/v1/files/{id}/content", s.updateContent)
+	mux.HandleFunc("DELETE /api/v1/files/{id}", s.deleteFile)
+	return mux
+}
+
+type summary struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	Filename  string    `json:"filename"`
+	Size      int       `json:"size"`
+	Revision  int       `json:"revision"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+type detail struct {
+	summary
+	Content string `json:"content"`
+}
+
+func toSummary(d store.Document) summary {
+	return summary{
+		ID: d.ID, Title: d.Title, Filename: d.Filename, Size: d.Size, Revision: d.Revision,
+		CreatedAt: d.CreatedAt, UpdatedAt: d.UpdatedAt,
+	}
+}
+
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page := parseInt(q.Get("page"), 1)
+	pageSize := parseInt(q.Get("pageSize"), defaultPageSize)
+
+	result, err := s.svc.List(r.Context(), q.Get("q"), page, pageSize)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+
+	items := make([]summary, 0, len(result.Items))
+	for _, d := range result.Items {
+		items = append(items, toSummary(d))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":    items,
+		"total":    result.Total,
+		"page":     result.Page,
+		"pageSize": result.PageSize,
+	})
+}
+
+func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, s.maxBody)
+	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "上传内容超过限制")
+			return
+		}
+		writeError(w, http.StatusBadRequest, "invalid_argument", "请使用 multipart/form-data 并携带 files 字段")
+		return
+	}
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
+
+	headers := r.MultipartForm.File["files"]
+	if len(headers) == 0 {
+		headers = r.MultipartForm.File["file"]
+	}
+	if len(headers) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "没有收到文件")
+		return
+	}
+
+	items := make([]summary, 0, len(headers))
+	duplicated := make([]summary, 0)
+	failures := make([]map[string]string, 0)
+
+	for _, header := range headers {
+		data, err := s.readFilePart(header)
+		if err != nil {
+			failures = append(failures, map[string]string{
+				"filename": header.Filename, "code": "invalid_argument", "message": err.Error(),
+			})
+			continue
+		}
+
+		doc, created, err := s.svc.Upload(r.Context(), header.Filename, data)
+		if err != nil {
+			var bizErr *service.Error
+			if errors.As(err, &bizErr) {
+				failures = append(failures, map[string]string{
+					"filename": header.Filename, "code": bizErr.Code, "message": bizErr.Message,
+				})
+			} else {
+				log.Printf("upload %s: %v", header.Filename, err)
+				failures = append(failures, map[string]string{
+					"filename": header.Filename, "code": "internal", "message": "服务端处理失败",
+				})
+			}
+			continue
+		}
+
+		if created {
+			items = append(items, toSummary(*doc))
+		} else {
+			duplicated = append(duplicated, toSummary(*doc))
+		}
+	}
+
+	status := http.StatusCreated
+	if len(items) == 0 {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, map[string]any{
+		"items":      items,
+		"duplicated": duplicated,
+		"failures":   failures,
+	})
+}
+
+func (s *Server) readFilePart(fh *multipart.FileHeader) ([]byte, error) {
+	f, err := fh.Open()
+	if err != nil {
+		return nil, errors.New("无法读取上传文件")
+	}
+	defer func() { _ = f.Close() }()
+
+	data, err := io.ReadAll(io.LimitReader(f, s.maxUpload+1))
+	if err != nil {
+		return nil, errors.New("读取上传文件失败")
+	}
+	if int64(len(data)) > s.maxUpload {
+		return nil, errors.New("单个文件不能超过 " + strconv.FormatInt(s.maxUpload/(1<<20), 10) + "MB")
+	}
+	return data, nil
+}
+
+func (s *Server) getFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	doc, err := s.svc.Get(r.Context(), id)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail{summary: toSummary(*doc), Content: doc.Content})
+}
+
+func (s *Server) rawFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	doc, err := s.svc.Get(r.Context(), id)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", contentDisposition(doc.Filename))
+	w.Header().Set("Content-Length", strconv.Itoa(len(doc.Content)))
+	_, _ = io.WriteString(w, doc.Content)
+}
+
+func (s *Server) renameFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+
+	var body struct {
+		Title string `json:"title"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "请求体需为 {\"title\": \"...\"}")
+		return
+	}
+
+	doc, err := s.svc.UpdateTitle(r.Context(), id, body.Title)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toSummary(*doc))
+}
+
+func (s *Server) updateContent(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+
+	var body struct {
+		Content      string `json:"content"`
+		BaseRevision int    `json:"baseRevision"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, s.maxUpload+(2<<20))).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "请求体需为 {\"content\": \"...\", \"baseRevision\": 0}")
+		return
+	}
+
+	if body.BaseRevision < 0 {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "baseRevision 不合法")
+		return
+	}
+
+	doc, err := s.svc.UpdateContent(r.Context(), id, body.Content, body.BaseRevision)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail{summary: toSummary(*doc), Content: doc.Content})
+}
+
+func (s *Server) deleteFile(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.svc.Delete(r.Context(), id); err != nil {
+		writeServerError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- helpers ----
+
+func parseID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "文件 ID 不合法")
+		return 0, false
+	}
+	return id, true
+}
+
+func parseInt(raw string, fallback int) int {
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
+// contentDisposition 用 ASCII 兜底名 + RFC5987 UTF-8 真名，中文文件名也能正确下载。
+func contentDisposition(filename string) string {
+	ext := filepath.Ext(filename)
+	if ext == "" {
+		ext = ".md"
+	}
+	return "attachment; filename=\"download" + ext + "\"; filename*=UTF-8''" + url.PathEscape(filename)
+}
+
+func writeServerError(w http.ResponseWriter, err error) {
+	var bizErr *service.Error
+	if errors.As(err, &bizErr) {
+		writeError(w, statusForCode(bizErr.Code), bizErr.Code, bizErr.Message)
+		return
+	}
+	log.Printf("internal error: %v", err)
+	writeError(w, http.StatusInternalServerError, "internal", "服务端内部错误")
+}
+
+func statusForCode(code string) int {
+	switch code {
+	case "not_found":
+		return http.StatusNotFound
+	case "file_too_large":
+		return http.StatusRequestEntityTooLarge
+	case "unsupported_type":
+		return http.StatusUnsupportedMediaType
+	case "invalid_encoding":
+		return http.StatusBadRequest
+	case "conflict", "checksum_conflict":
+		return http.StatusConflict
+	default:
+		return http.StatusBadRequest
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, map[string]any{
+		"error": map[string]string{"code": code, "message": message},
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}

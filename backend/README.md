@@ -1,0 +1,38 @@
+# Backend
+
+Go 服务入口。**当前不承载任何前端功能**，保留骨架是为了让“需要跨设备”的能力（分享链接、收藏、同步）有一个现成的落点，届时不用重建工程。
+
+## 结构
+
+```
+backend/
+├── cmd/server/          进程入口：读配置、起 HTTP server、优雅退出
+├── internal/
+│   ├── api/             路由与 handler（对外契约都在这里）
+│   ├── service/         业务逻辑（暂时为空）
+│   └── store/           数据访问（预留 MySQL）
+└── migrations/          建表 SQL，按序号命名
+```
+
+## 现状
+
+- 可启动：`go run ./cmd/server`，默认端口 `18080`（可用 `PORT` 覆盖）
+- 首次启动自动建库（`toolbox`）、建表（`document`）
+- 路由：
+  - `GET /healthz`
+  - `GET /api/v1/files`（`q` / `page` / `pageSize`）
+  - `POST /api/v1/files`（multipart，字段 `files`）
+  - `GET /api/v1/files/{id}`
+  - `GET /api/v1/files/{id}/raw`
+  - `PATCH /api/v1/files/{id}`
+  - `DELETE /api/v1/files/{id}`
+- 依赖仅 `github.com/go-sql-driver/mysql`
+
+## 配置
+
+| 环境变量 | 默认值 |
+|---|---|
+| `PORT` | `18080` |
+| `MYSQL_DSN` | `root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local` |
+| `MAX_UPLOAD_MB` | `10` |
+

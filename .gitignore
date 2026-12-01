@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# Node
+node_modules/
+dist/
+.vite/
+*.local
+.env
+.env.*
+!.env.example
+
+# Go
+backend/bin/
+backend/tmp/
+*.test
+coverage.out
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+
+# 日志
+*.log
