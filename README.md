@@ -21,30 +21,77 @@
 |---|---|
 | 前端 | Vite + React 19 + TypeScript，react-markdown + remark/rehype + shiki |
 | 后端 | Go（标准库 net/http）+ MySQL 8 |
-| 部署 | Docker Compose（Nginx + Go + MySQL） |
+| 部署 | Go 单二进制 + 静态文件 + Nginx |
 
-## 快速部署（Docker）
+## 部署（服务器）
+
+不依赖容器，机器上有 MySQL 8 和 Nginx 就行。
 
 ```bash
 git clone https://github.com/ww028/toolbox.git
 cd toolbox
 
-cp .env.example .env          # 按需修改数据库密码
-docker compose up -d --build
+# 1) 后端：编译成单文件
+cd backend && go build -o ../toolbox-server ./cmd/server && cd ..
+
+# 2) 前端：生成静态文件
+cd frontend && corepack enable && pnpm install && pnpm build && cd ..
+
+# 3) 起后端（首次启动自动建库建表）
+MYSQL_DSN='root:密码@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local' \
+PORT=18080 ./toolbox-server
 ```
 
-打开 <http://localhost:8080>。
+把 `frontend/dist` 交给 Nginx，`frontend/nginx.conf` 是现成配置（SPA 回退 + `/api/` 反代到 `127.0.0.1:18080` + 32m 上传上限），改下 `root` 指向 `dist` 路径、`server_name` 改成你的域名：
 
-首次启动后端会自动建库建表（可能要等 MySQL 初始化完，`docker compose logs -f backend` 可看进度）；数据存在 `mysql-data` 卷里，`docker compose down` 不会丢，`down -v` 删卷才会清空。
+```bash
+sudo cp frontend/nginx.conf /etc/nginx/conf.d/toolbox.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
 
-`.env.example` 里可改的项：
+长期运行建议交给 systemd（把 `toolbox-server` 和 `frontend/dist` 放到 `/opt/toolbox`，下面按实际路径改）：
 
-| 变量 | 默认 | 说明 |
-|---|---|---|
-| `WEB_PORT` | `8080` | 宿主机访问端口 |
-| `MYSQL_ROOT_PASSWORD` | `change-me-root` | MySQL root 密码 |
-| `MYSQL_USER` / `MYSQL_PASSWORD` | `toolbox` / `change-me` | 应用账号（后端 DSN 自动复用） |
-| `MAX_UPLOAD_MB` | `10` | 单文件上传上限 |
+```ini
+# /etc/systemd/system/toolbox.service
+[Unit]
+Description=Toolbox
+After=network.target mysql.service
+
+[Service]
+ExecStart=/opt/toolbox/toolbox-server
+Environment=MYSQL_DSN=root:密码@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+数据只在 MySQL 里，备份 `toolbox` 库即可（`mysqldump toolbox > toolbox.sql`）。
+
+## 想用 Docker 的话
+
+仓库不维护 `Dockerfile` / `compose`，但这套结构容器化很简单，三步：
+
+```bash
+# 1) MySQL
+docker run -d --name toolbox-mysql -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=toolbox mysql:8.4
+
+# 2) 后端（Go 官方镜像挂源码直接跑）
+docker run -d --name toolbox-api -p 18080:18080 \
+  -e MYSQL_DSN='root:密码@tcp(host.docker.internal:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local' \
+  -v "$PWD/backend":/src -w /src golang:1.24 go run ./cmd/server
+
+# 3) 前端（先构建，再用 Nginx 镜像托管）
+cd frontend && pnpm build && cd ..
+cp frontend/nginx.conf /tmp/toolbox-nginx.conf
+sed -i 's#http://127.0.0.1:18080#http://host.docker.internal:18080#' /tmp/toolbox-nginx.conf
+docker run -d --name toolbox-web -p 8080:80 \
+  -v "$PWD/frontend/dist":/usr/share/nginx/html:ro \
+  -v /tmp/toolbox-nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.27-alpine
+```
+
+Linux 上 `host.docker.internal` 需要加 `--add-host=host.docker.internal:host-gateway`。MySQL 数据在容器内，正式用请挂个数据卷，别只靠容器本身。
 
 ## 本地开发
 
@@ -115,7 +162,7 @@ cd frontend && pnpm build   # 输出 frontend/dist
 - **上传报 413**：超过 `MAX_UPLOAD_MB`，若走 Nginx 还要同步调大 `client_max_body_size`，两处一起改。
 - **页面能开但接口 404 / 请求失败**：后端端口（默认 `18080`）与 `vite.config.ts` 里的 proxy 不一致；默认没用 `8080` 是因为它常被别的服务占用。
 - **连不上 MySQL**：`localhost` 在部分系统会走 IPv6 导致 `connection refused`，把 DSN 里的主机写成 `127.0.0.1`。
-- **compose 起来后 502**：MySQL 首次初始化较慢，等健康检查通过；`docker compose logs -f backend` 看是否在重试连库。
+- **Nginx 返回 502**：后端没起来或端口不对，先 `curl http://127.0.0.1:18080/api/v1/files` 确认；systemd 跑的话看 `journalctl -u toolbox -f`。
 - **Windows**：用 Git Bash 或 WSL 执行上面的命令，DSN 写法相同。
 
 ## 配置
@@ -153,7 +200,7 @@ toolbox/
 ├── docs/         需求、技术方案、截图
 ├── frontend/     Vite + React 前端
 ├── backend/      Go 服务（cmd / internal / migrations）
-└── docker-compose.yml
+└── scripts/      辅助脚本
 ```
 
 新增一个工具：在 `frontend/src/tools/<slug>/` 建目录，并在 `tools/registry.ts` 注册一条元数据。
