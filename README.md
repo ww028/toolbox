@@ -15,6 +15,26 @@
 - **勾选**：列表项与表格里的 `[ ]` 都能点，状态写回 Markdown 并持久化
 - **去重**：同一内容重复上传不会产生副本
 
+## 两种形态
+
+同一份代码，构建时选择形态，不需要分两个分支：
+
+| | 服务器版（默认） | 纯前端版 |
+|---|---|---|
+| 数据存放 | MySQL，多设备一致 | 浏览器 IndexedDB |
+| 登录 | 邮箱验证码 | 不需要 |
+| 共享只读链接 | 支持（多用户） | 不支持 |
+| 备份 | 备份数据库 | 导出 / 导入 JSON |
+| 产物 | Go 单文件 + `frontend/dist` | `frontend/dist-local` 纯静态 |
+
+```bash
+pnpm build            # 服务器版
+pnpm build:local      # 纯前端版：产物可直接扔到任意静态托管
+pnpm dev:local        # 本地调试纯前端版（hash 路由，不依赖后端）
+```
+
+纯前端版的数据只存在当前浏览器的 IndexedDB 里，清理站点数据会丢，所以列表页提供「导出备份 / 导入备份」，用来迁移和兜底。
+
 ## 技术栈
 
 | 层 | 技术 |
@@ -215,6 +235,7 @@ toolbox/
 
 - 需求：`docs/product/markdown-reader.md`
 - 技术方案：`docs/architecture/markdown-reader.md`
+- 双形态与仓储层：`docs/architecture/dual-mode.md`
 
 ## License
 

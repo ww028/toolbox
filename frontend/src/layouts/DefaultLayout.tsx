@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { TOOLS } from '@/tools/registry'
+import { isLocalMode } from '@/lib/repo'
 
 /**
  * 全局布局：左侧工具导航 + 右侧内容区。
@@ -12,6 +13,7 @@ export default function DefaultLayout() {
         <div className="app-brand">
           <span className="app-brand__mark">TB</span>
           <span>Toolbox</span>
+          {isLocalMode && <span className="app-brand__tag">本地版</span>}
         </div>
 
         <nav className="app-nav">

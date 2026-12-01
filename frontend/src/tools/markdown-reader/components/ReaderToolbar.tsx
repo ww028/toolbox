@@ -2,7 +2,7 @@ import type { ThemeMode } from '@/lib/theme'
 
 interface Props {
   fileName: string
-  downloadUrl: string
+  onDownload: () => void
   theme: ThemeMode
   fontSize: number
   width: number
@@ -19,7 +19,7 @@ const WIDTH_MAX = 960
 
 export function ReaderToolbar({
   fileName,
-  downloadUrl,
+  onDownload,
   theme,
   fontSize,
   width,
@@ -79,9 +79,9 @@ export function ReaderToolbar({
           </button>
         </div>
 
-        <a className="toolbar-button" href={downloadUrl} download>
+        <button type="button" className="toolbar-button" onClick={onDownload}>
           下载
-        </a>
+        </button>
 
         <button type="button" className="toolbar-button" onClick={onToggleTheme}>
           {theme === 'dark' ? '浅色' : '深色'}

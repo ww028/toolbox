@@ -1,0 +1,69 @@
+# 双形态与数据访问层
+
+> 状态：**阶段 1 已实现**（纯前端版可用）；阶段 2 认证、阶段 3 共享只读链接待接入。
+> 目标：同一份代码同时支持「纯前端单机版」和「服务器多用户版」，不分分支维护。
+
+## 1. 为什么不分分支
+
+两种形态共享渲染管线、目录、勾选、搜索、UI 组件，差异只有「数据存哪儿」和「谁能访问」。分两个分支意味着每次改阅读器都要改两遍，很快会漂移。因此用**构建期开关 + 仓储接口**：
+
+- `VITE_MODE=local` → 纯前端版，产物 `dist-local`，`base: './'`，hash 路由
+- 默认（未设置） → 服务器版，产物 `dist`，`/api/v1` + 登录
+
+## 2. 仓储接口
+
+`frontend/src/lib/repo/types.ts` 定义 `DocumentRepository`：
+
+```
+listFiles(params) -> FilePage
+getFile(id) -> FileDetail
+uploadFiles(files) -> UploadResult
+renameFile(id, title) -> FileSummary
+saveContent(id, content, baseRevision) -> FileDetail   // 乐观锁，冲突抛 409
+deleteFile(id) -> void
+downloadFile(id, filename) -> void
+exportAll?() / importAll?(file)                        // 仅本地版实现
+```
+
+`lib/repo/index.ts` 按 `VITE_MODE` 注入实现，页面只 `import { repo, capabilities }`，不做模式判断。
+
+| 实现 | 位置 | 说明 |
+|---|---|---|
+| `httpRepository` | `repo/http.ts` | 包装 `lib/api/client.ts`，同源 Cookie 自动携带 |
+| `localRepository` | `repo/local.ts` | IndexedDB（库名 `toolbox-local`，store `docs` + `meta`） |
+
+## 3. 纯前端版的关键约定
+
+- **字段与服务器一致**：`id / title / filename / size / revision / createdAt / updatedAt / content / checksum`，勾选的乐观锁逻辑两端相同
+- **纯函数共享**：`lib/doc.ts` 提供 `extractTitle`（首个 H1，回退文件名）、`sha256Hex`（对原始字节）、`isMarkdownFile`，与 Go 侧行为对齐
+- **去重**：`(checksum)` 唯一索引，重复上传进 `duplicated`
+- **备份**：`exportAll` 导出单个 JSON（含正文），`importAll` 按 checksum 跳过重复，导入后可跨浏览器迁移
+- **路由**：本地版用 hash 路由，静态托管无需重写规则；`file://` 打开时 IndexedDB 会被浏览器禁用，此时报「请用静态服务器打开」，不静默失败
+- **能力声明**：`capabilities = { canExportImport, canShare, canLogin, canSync }`，本地版隐藏共享/登录入口
+
+## 4. 服务器版（阶段 2 起）
+
+沿用 `model-hub` 的认证内核：邮箱 6 位验证码 → HMAC 签名 Cookie（`vbox_session`），`uid = HMAC(AUTH_UID_SALT, "email:"+email)[:32]`，无用户表、无 Redis。
+
+数据层改动：
+
+- `document` 增加 `owner`，唯一索引改为 `(owner, checksum)`
+- 新增 `account(uid, email, role, created_at, last_login_at)`，只用于管理员与存量认领审计
+- 新增 `share_token_hash`（共享链接），只存 SHA-256
+
+所有文档查询强制带 `owner`，避免越权。
+
+## 5. 共享只读链接（阶段 3）
+
+- `POST /api/v1/files/{id}/share` 生成 32 位 token，返回 `/s/<token>`；再次调用即轮换
+- `DELETE /api/v1/files/{id}/share` 撤销
+- `GET /api/v1/share/{token}` 无鉴权，只返回 title/filename/content
+- 分享页 `Referrer-Policy: no-referrer` + `X-Robots-Tag: noindex`，页面不出现改名/下载/勾选入口
+
+## 6. 验收清单
+
+- [x] `pnpm build` / `pnpm build:local` 均通过，类型检查无报错
+- [x] 纯静态产物上传 → 列表 → 阅读 → 勾选写回 → 刷新保留
+- [x] 导出备份入口可用（notice 提示）
+- [x] 服务器版页面行为不变（走 HttpRepository）
+- [ ] 登录、owner 隔离、共享链接

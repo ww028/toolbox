@@ -1,7 +1,8 @@
 import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { api, ApiError, rawFileUrl } from '@/lib/api/client'
+import { ApiError } from '@/lib/api/client'
+import { repo } from '@/lib/repo'
 import type { FileDetail } from '@/lib/api/client'
 import { applyTheme, getStoredTheme } from '@/lib/theme'
 import type { ThemeMode } from '@/lib/theme'
@@ -35,8 +36,8 @@ export default function ReaderPage() {
     setLoading(true)
     setError('')
 
-    api
-      .getFile(id)
+    repo
+      .getFile(Number(id))
       .then((detail) => {
         if (!alive) return
         setDoc(detail)
@@ -70,7 +71,7 @@ export default function ReaderPage() {
     setSaveError('')
 
     try {
-      const saved = await api.saveContent(doc.id, next, revision)
+      const saved = await repo.saveContent(doc.id, next, revision)
       setContent(saved.content)
       setRevision(saved.revision)
       setDoc((current) => (current ? { ...current, ...saved } : current))
@@ -99,7 +100,7 @@ export default function ReaderPage() {
     <div className="reader">
       <ReaderToolbar
         fileName={doc.filename}
-        downloadUrl={rawFileUrl(doc.id)}
+        onDownload={() => void repo.downloadFile(doc.id, doc.filename)}
         theme={theme}
         fontSize={fontSize}
         width={width}

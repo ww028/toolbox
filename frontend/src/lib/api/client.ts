@@ -1,41 +1,18 @@
 /**
- * 后端接口层：前端唯一的出网口。
+ * 后端接口层：前端的唯一出网口（服务器形态）。
  * 开发时由 Vite 代理 /api → 127.0.0.1:18080，生产环境同域部署直接命中。
+ * 类型定义与仓储层共用 lib/repo/types，避免两处漂移。
  */
+import type {
+  FileDetail,
+  FilePage,
+  FileSummary,
+  UploadResult,
+} from '@/lib/repo/types'
+
+export type { FileDetail, FilePage, FileSummary, UploadFailure, UploadResult } from '@/lib/repo/types'
+
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1'
-
-export interface FileSummary {
-  id: number
-  title: string
-  filename: string
-  size: number
-  revision: number
-  createdAt: string
-  updatedAt: string
-}
-
-export interface FileDetail extends FileSummary {
-  content: string
-}
-
-export interface FilePage {
-  items: FileSummary[]
-  total: number
-  page: number
-  pageSize: number
-}
-
-export interface UploadFailure {
-  filename: string
-  code: string
-  message: string
-}
-
-export interface UploadResult {
-  items: FileSummary[]
-  duplicated: FileSummary[]
-  failures: UploadFailure[]
-}
 
 export class ApiError extends Error {
   constructor(

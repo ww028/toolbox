@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
-import { rawFileUrl } from '@/lib/api/client'
-import type { FileSummary } from '@/lib/api/client'
+import { repo } from '@/lib/repo'
+import type { FileSummary } from '@/lib/repo'
 
 interface Props {
   items: FileSummary[]
@@ -36,9 +36,13 @@ export function FileTable({ items, onDelete, onRename }: Props) {
             <button type="button" className="link-button" onClick={() => onRename(item)}>
               改名
             </button>
-            <a className="link-button" href={rawFileUrl(item.id)} download>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => void repo.downloadFile(item.id, item.filename)}
+            >
               下载
-            </a>
+            </button>
             <button type="button" className="link-button link-button--danger" onClick={() => onDelete(item)}>
               删除
             </button>

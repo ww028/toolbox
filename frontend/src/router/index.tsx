@@ -1,9 +1,10 @@
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, createHashRouter } from 'react-router-dom'
+import { isLocalMode } from '@/lib/repo'
 import DefaultLayout from '@/layouts/DefaultLayout'
 import Home from '@/pages/Home'
 import MarkdownReaderPage from '@/tools/markdown-reader'
 
-export const router = createBrowserRouter([
+const routes = [
   {
     path: '/',
     element: <DefaultLayout />,
@@ -20,4 +21,7 @@ export const router = createBrowserRouter([
       },
     ],
   },
-])
+]
+
+// 纯前端版用 hash 路由：不依赖服务端重写规则，静态托管甚至本地文件都能打开
+export const router = isLocalMode ? createHashRouter(routes) : createBrowserRouter(routes)

@@ -68,6 +68,18 @@ button {
   font-size: var(--text-xs);
 }
 
+.app-brand__tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-subtle);
+  border: 1px solid var(--color-border-light);
+}
+
+
 .app-nav {
   display: flex;
   flex-direction: column;
@@ -240,6 +252,24 @@ button {
 }
 
 /* ---------- 上传区 ---------- */
+/* 纯前端版的备份提示条：数据在浏览器里，需要用户自己导出 */
+.backup-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.backup-bar__hint {
+  flex: 1;
+}
+
+.backup-bar__import {
+  cursor: pointer;
+}
+
 .upload-zone {
   border: 1.5px dashed var(--color-border);
   border-radius: var(--radius-lg);
