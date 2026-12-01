@@ -45,4 +45,8 @@ type Store interface {
 	EnsureAccount(ctx context.Context, uid, email string) (created bool, err error)
 	// ClaimUnowned 把首次登录前留下的无主文档划给当前账号，返回条数
 	ClaimUnowned(ctx context.Context, uid string) (int64, error)
+	// SetShareToken 写入共享令牌哈希；空串表示撤销
+	SetShareToken(ctx context.Context, owner string, id int64, hash string) error
+	// GetShared 按令牌哈希读取任意账号的文档，只用于公开只读分享
+	GetShared(ctx context.Context, hash string) (*Document, error)
 }

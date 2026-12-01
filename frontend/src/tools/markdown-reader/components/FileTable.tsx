@@ -6,9 +6,10 @@ interface Props {
   items: FileSummary[]
   onDelete: (item: FileSummary) => void
   onRename: (item: FileSummary) => void
+  onShare?: (item: FileSummary) => void
 }
 
-export function FileTable({ items, onDelete, onRename }: Props) {
+export function FileTable({ items, onDelete, onRename, onShare }: Props) {
   return (
     <div className="file-table">
       <div className="file-table__head">
@@ -36,6 +37,11 @@ export function FileTable({ items, onDelete, onRename }: Props) {
             <button type="button" className="link-button" onClick={() => onRename(item)}>
               改名
             </button>
+            {onShare && (
+              <button type="button" className="link-button" onClick={() => onShare(item)}>
+                分享
+              </button>
+            )}
             <button
               type="button"
               className="link-button"

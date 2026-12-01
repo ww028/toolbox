@@ -21,6 +21,7 @@ import (
 	"math/big"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -101,18 +102,18 @@ func NewFromEnv() (*Service, error) {
 		if !devLogin {
 			return nil, nil
 		}
-		// 开发模式下允许临时密钥，重启后所有人需要重新登录
-		random := make([]byte, 32)
-		if _, err := rand.Read(random); err != nil {
+		// 开发模式：把自动生成的密钥落盘复用，避免每次重启后账号 uid 变化、文档"消失"
+		devSecret, devSalt, err := loadOrCreateDevSecrets()
+		if err != nil {
 			return nil, err
 		}
 		if secret == "" {
-			secret = hex.EncodeToString(random)
+			secret = devSecret
 		}
 		if salt == "" {
-			salt = hex.EncodeToString(random)
+			salt = devSalt
 		}
-		log.Printf("[auth] AUTH_SECRET / AUTH_UID_SALT 未配置，使用进程内临时密钥（仅开发模式）")
+		log.Printf("[auth] 使用开发模式密钥（%s），生产环境请显式配置 AUTH_SECRET / AUTH_UID_SALT", devSecretPath())
 	}
 
 	s := &Service{
@@ -133,6 +134,49 @@ func NewFromEnv() (*Service, error) {
 	s.mailer = newMailerFromEnv(s.devCode)
 	log.Printf("[auth] enabled (letters=%s, devLogin=%v)", mailerName(s.mailer), devLogin)
 	return s, nil
+}
+
+// devSecretPath 保存开发模式自动生成的密钥，只在本机使用。
+func devSecretPath() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		dir = os.TempDir()
+	}
+	return filepath.Join(dir, "toolbox", "dev-auth.json")
+}
+
+func loadOrCreateDevSecrets() (string, string, error) {
+	path := devSecretPath()
+	var stored struct {
+		Secret string `json:"secret"`
+		Salt   string `json:"salt"`
+	}
+	if body, err := os.ReadFile(path); err == nil {
+		if jsonErr := json.Unmarshal(body, &stored); jsonErr == nil && stored.Secret != "" && stored.Salt != "" {
+			return stored.Secret, stored.Salt, nil
+		}
+	}
+	random := make([]byte, 32)
+	if _, err := rand.Read(random); err != nil {
+		return "", "", err
+	}
+	secret := hex.EncodeToString(random)
+	random2 := make([]byte, 32)
+	if _, err := rand.Read(random2); err != nil {
+		return "", "", err
+	}
+	stored.Secret, stored.Salt = secret, hex.EncodeToString(random2)
+	body, err := json.Marshal(stored)
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		return "", "", err
+	}
+	return stored.Secret, stored.Salt, nil
 }
 
 func envInt(key string, fallback int) int {

@@ -219,6 +219,7 @@ cd frontend && pnpm build   # 输出 frontend/dist
 
 - 首次启动设好 `AUTH_SECRET`、`AUTH_UID_SALT` 后，登录页用邮箱收 6 位验证码；第一次登录自动建账号
 - 若库里已有登录前上传的文档（`owner` 为空），**第一个登录的账号会自动接手**，之后的账号互相看不到对方文件
+- 开发模式没配 `AUTH_SECRET` / `AUTH_UID_SALT` 时，后端会生成一份密钥缓存到本地（macOS 为 `~/Library/Caches/toolbox/dev-auth.json`），重启后账号与文件归属不变；正式部署请显式配置这两个变量
 - 还没有发信通道时，用 `AUTH_DEV_LOGIN=1 AUTH_DEV_CODE=1` 启动，登录页会出现「跳过验证码，直接登录」，输入任意合法邮箱即可，验证码同时打到日志
 - 登录态是 HMAC 签名 Cookie，不建会话表；退出只是清 Cookie，要强制全员下线就轮换 `AUTH_SECRET`
 
@@ -246,7 +247,17 @@ cd frontend && pnpm build   # 输出 frontend/dist
 | GET | `/auth/me` | 是否已登录、是否开启开发登录 |
 | POST | `/auth/logout` | 清 Cookie |
 
-文件接口全部要求登录，未登录返回 `401 unauthenticated`。
+文件接口全部要求登录，未登录返回 `401 unauthenticated`，且只能访问自己上传的文件。
+
+共享只读链接：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/files/{id}/share` | 生成（或轮换）只读链接，返回 `{token, path}` |
+| DELETE | `/files/{id}/share` | 撤销链接，旧地址立即 404 |
+| GET | `/share/{token}` | 公开读取，**无需登录**；链接即凭证，不会出现在列表里 |
+
+拿到 `/s/{token}` 的人可以只读查看这份 Markdown，不能勾选、改名、下载或看到其他文件。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 

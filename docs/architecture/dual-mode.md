@@ -1,6 +1,6 @@
 # 双形态与数据访问层
 
-> 状态：**阶段 1、2 已实现**（纯前端版、邮箱验证码登录 + 账号隔离）；阶段 3 共享只读链接待接入。
+> 状态：**阶段 1–3 均已实现**（纯前端版、邮箱验证码登录 + 账号隔离、共享只读链接）。
 > 目标：同一份代码同时支持「纯前端单机版」和「服务器多用户版」，不分分支维护。
 
 ## 1. 为什么不分分支
@@ -67,6 +67,9 @@ AUTH_DEV_LOGIN=1 AUTH_DEV_CODE=1 go run ./cmd/server
 - `DELETE /api/v1/files/{id}/share` 撤销
 - `GET /api/v1/share/{token}` 无鉴权，只返回 title/filename/content
 - 分享页 `Referrer-Policy: no-referrer` + `X-Robots-Tag: noindex`，页面不出现改名/下载/勾选入口
+- 前端：列表行「分享」→ 弹窗生成链接、复制、撤销；`/s/<token>` 公开页复用 Markdown 渲染与目录，清单只读（checkbox disabled）
+- 轮换语义：每次点「分享」都会生成新 token 并让旧链接失效，弹窗里明确提示
+- 纯前端版 `canShare = false`，列表不出现分享入口
 
 ## 6. 验收清单
 
@@ -76,4 +79,4 @@ AUTH_DEV_LOGIN=1 AUTH_DEV_CODE=1 go run ./cmd/server
 - [x] 服务器版页面行为不变（走 HttpRepository）
 - [x] 邮箱验证码登录（dev-login 可跳过发信）、账号登记与 owner 隔离
 - [x] 首个账号自动认领存量文档；第二个账号看不到别人的文件
-- [ ] 共享只读链接
+- [x] 共享只读链接：生成 → 未登录读取 → 撤销后 404；纯前端版不显示入口

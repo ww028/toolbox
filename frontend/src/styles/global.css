@@ -584,3 +584,74 @@ button {
   font-size: 12px;
   color: var(--color-text-tertiary);
 }
+
+/* ---------- 共享只读页 ---------- */
+.share-page {
+  min-height: 100%;
+  padding-bottom: 96px;
+}
+
+.share-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.share-header__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.share-header__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--color-text);
+  color: var(--color-bg);
+  font-size: 13px;
+  letter-spacing: 0.5px;
+}
+
+.share-header__tag {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.share-main {
+  padding: var(--space-6) var(--space-6) 0;
+}
+
+.share-state {
+  max-width: 520px;
+  margin: 15vh auto 0;
+  padding: 0 24px;
+  text-align: center;
+  line-height: 1.8;
+}
+
+.share-state h1 {
+  font-size: 20px;
+  margin-bottom: var(--space-3);
+}
+
+.share-state__hint {
+  color: var(--color-text-muted);
+  font-size: 14px;
+}

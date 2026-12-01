@@ -24,3 +24,7 @@ coverage.out
 
 # 日志
 *.log
+
+# TS 增量构建缓存
+frontend/tsconfig.tsbuildinfo
+*.tsbuildinfo

@@ -16,8 +16,8 @@ export const repo: DocumentRepository = isLocalMode ? localRepository : httpRepo
 export const capabilities: Capabilities = {
   // 本地版靠导出 / 导入兜底，服务器版靠数据库与账号
   canExportImport: isLocalMode,
-  // 共享链接需要服务端提供公开读取入口（下一步接入）
-  canShare: false,
+  // 共享链接需要服务端公开读取入口，纯前端版没有服务端
+  canShare: !isLocalMode,
   canLogin: !isLocalMode,
   canSync: !isLocalMode,
 }

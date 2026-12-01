@@ -279,3 +279,40 @@ func (m *MySQL) ClaimUnowned(ctx context.Context, uid string) (int64, error) {
 	}
 	return res.RowsAffected()
 }
+
+// SetShareToken 写入或撤销共享令牌（空串写入 NULL，撤销后旧链接立即失效）。
+func (m *MySQL) SetShareToken(ctx context.Context, owner string, id int64, hash string) error {
+	var value any
+	if hash != "" {
+		value = hash
+	}
+	res, err := m.db.ExecContext(ctx, "UPDATE document SET share_token_hash = ? WHERE id = ? AND owner = ?", value, id, owner)
+	if err != nil {
+		var myErr *mysql.MySQLError
+		if errors.As(err, &myErr) && myErr.Number == 1062 {
+			return ErrConflict
+		}
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if _, err := m.Get(ctx, owner, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GetShared 按令牌哈希查文档，跳过归属校验（链接本身就是凭证）。
+func (m *MySQL) GetShared(ctx context.Context, hash string) (*Document, error) {
+	var d Document
+	err := m.db.QueryRowContext(ctx,
+		"SELECT id, owner, title, filename, content, size, checksum, revision, created_at, updated_at FROM document WHERE share_token_hash = ? AND share_token_hash <> ''", hash,
+	).Scan(&d.ID, &d.Owner, &d.Title, &d.Filename, &d.Content, &d.Size, &d.Checksum, &d.Revision, &d.CreatedAt, &d.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &d, nil
+}

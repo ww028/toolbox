@@ -4,6 +4,7 @@ import { capabilities, repo } from '@/lib/repo'
 import type { FilePage, FileSummary } from '@/lib/repo'
 import { FileTable } from './components/FileTable'
 import { RenameDialog } from './components/RenameDialog'
+import { ShareDialog } from './components/ShareDialog'
 import { UploadZone } from './components/UploadZone'
 
 export default function MarkdownReaderPage() {
@@ -15,6 +16,7 @@ export default function MarkdownReaderPage() {
   const [uploading, setUploading] = useState(false)
   const [renameTarget, setRenameTarget] = useState<FileSummary | null>(null)
   const [renaming, setRenaming] = useState(false)
+  const [shareTarget, setShareTarget] = useState<FileSummary | null>(null)
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null)
   const firstLoad = useRef(true)
 
@@ -190,6 +192,7 @@ export default function MarkdownReaderPage() {
           items={data.items}
           onDelete={(item) => void handleDelete(item)}
           onRename={setRenameTarget}
+          onShare={capabilities.canShare ? setShareTarget : undefined}
         />
       )}
 
@@ -200,6 +203,14 @@ export default function MarkdownReaderPage() {
           busy={renaming}
           onCancel={() => setRenameTarget(null)}
           onSubmit={(title) => void handleRenameSubmit(title)}
+        />
+      )}
+
+      {shareTarget && (
+        <ShareDialog
+          item={shareTarget}
+          onClose={() => setShareTarget(null)}
+          onNotice={(text, tone) => setNotice({ text, tone })}
         />
       )}
     </section>

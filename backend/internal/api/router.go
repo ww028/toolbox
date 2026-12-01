@@ -61,6 +61,10 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("PATCH /api/v1/files/{id}", s.requireAuth(s.renameFile))
 	mux.HandleFunc("PUT /api/v1/files/{id}/content", s.requireAuth(s.updateContent))
 	mux.HandleFunc("DELETE /api/v1/files/{id}", s.requireAuth(s.deleteFile))
+	mux.HandleFunc("POST /api/v1/files/{id}/share", s.requireAuth(s.createShare))
+	mux.HandleFunc("DELETE /api/v1/files/{id}/share", s.requireAuth(s.revokeShare))
+	// 公开只读：链接本身是凭证，不走登录校验
+	mux.HandleFunc("GET /api/v1/share/{token}", s.getShared)
 	return mux
 }
 

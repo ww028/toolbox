@@ -2,10 +2,12 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -164,6 +166,47 @@ func (s *Service) EnsureAccount(ctx context.Context, uid, email string) (bool, i
 		return true, 0, err
 	}
 	return true, claimed, nil
+}
+
+var shareTokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// CreateShare 生成只读共享令牌；库里只存 SHA-256，链接本身是唯一凭证。
+func (s *Service) CreateShare(ctx context.Context, owner string, id int64) (string, error) {
+	buf := make([]byte, 16)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(buf)
+	hash := sha256.Sum256([]byte(token))
+	if err := s.store.SetShareToken(ctx, owner, id, hex.EncodeToString(hash[:])); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return "", ErrNotFound
+		}
+		return "", err
+	}
+	return token, nil
+}
+
+// RevokeShare 撤销共享链接，旧地址立即失效。
+func (s *Service) RevokeShare(ctx context.Context, owner string, id int64) error {
+	err := s.store.SetShareToken(ctx, owner, id, "")
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// GetShared 用令牌换文档，不校验归属。
+func (s *Service) GetShared(ctx context.Context, token string) (*store.Document, error) {
+	if !shareTokenPattern.MatchString(token) {
+		return nil, ErrNotFound
+	}
+	hash := sha256.Sum256([]byte(token))
+	doc, err := s.store.GetShared(ctx, hex.EncodeToString(hash[:]))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	return doc, err
 }
 
 // extractTitle 取正文中第一个一级标题；跳过代码围栏内的伪标题。
