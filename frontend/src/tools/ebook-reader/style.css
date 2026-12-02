@@ -46,6 +46,7 @@
 .eb-toc-list button { display: block; width: 100%; padding: 6px 12px; text-align: left; font-size: var(--text-sm); color: var(--color-text); }
 .eb-toc-list button:hover { background: var(--color-accent-soft); color: var(--color-accent); }
 .eb-toc-list button.is-current { background: var(--color-accent-soft); color: var(--color-accent); font-weight: 600; }
+.eb-toc > .eb-muted { margin: 0; padding: 14px 16px; font-size: var(--text-sm); line-height: 1.7; }
 .eb-settings-body { padding: 12px; display: grid; gap: 16px; overflow-y: auto; }
 .eb-setting { display: grid; gap: 6px; }
 .eb-setting > span { font-size: var(--text-sm); color: var(--color-text-secondary); }

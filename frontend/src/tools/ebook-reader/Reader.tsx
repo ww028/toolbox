@@ -47,6 +47,7 @@ function applyTheme(view: any, theme: Theme, lineHeight: number, padding: number
       background: palette.bg,
       'line-height': String(lineHeight),
       padding: `0 ${padding}%`,
+      'box-sizing': 'border-box',
     },
     a: { color: palette.link },
     '::selection': { background: palette.sel },
