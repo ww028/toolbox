@@ -20,4 +20,10 @@ export const TOOLS: ToolMeta[] = [
     description: '把 Markdown 渲染成接近飞书文档的阅读体验，支持目录、代码高亮、公式。',
     status: 'ready',
   },
+  {
+    slug: 'image-tools',
+    name: '图片处理',
+    description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',
+    status: 'ready',
+  },
 ]

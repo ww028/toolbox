@@ -25,6 +25,10 @@ const routes = [
     ),
     children: [
       { index: true, element: <Home /> },
+      {
+        path: 'tools/image-tools',
+        lazy: () => import('@/tools/image-tools').then(module => ({ Component: module.default })),
+      },
       { path: 'tools/markdown-reader', element: <MarkdownReaderPage /> },
       {
         // 阅读页单独分包：react-markdown / katex / shiki 都不进列表页首屏

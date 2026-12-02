@@ -51,7 +51,7 @@ func main() {
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc),
+		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS image_version (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  image_id BIGINT NOT NULL,
+  filename VARCHAR(255) NOT NULL,
+  mime VARCHAR(32) NOT NULL,
+  format VARCHAR(16) NOT NULL,
+  width INT NOT NULL,
+  height INT NOT NULL,
+  content LONGBLOB NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_image_version (image_id, id)
+)

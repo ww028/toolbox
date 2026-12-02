@@ -26,17 +26,19 @@ const (
 )
 
 type Server struct {
+	images    store.ImageStore
 	svc       *service.Service
 	auth      *auth.Service
 	maxUpload int64
 	maxBody   int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
 	s := &Server{
+		images:    images,
 		svc:       svc,
 		auth:      authSvc,
 		maxUpload: maxUploadBytes,
@@ -44,7 +46,19 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/images", s.requireAuth(s.listImages))
+	mux.HandleFunc("POST /api/v1/images", s.requireAuth(s.addImage))
+	mux.HandleFunc("GET /api/v1/images/{id}", s.requireAuth(s.imageBytes))
+	mux.HandleFunc("GET /api/v1/images/{id}/thumb", s.requireAuth(s.imageThumb))
+	mux.HandleFunc("DELETE /api/v1/images/{id}", s.requireAuth(s.deleteImage))
+	mux.HandleFunc("PUT /api/v1/images/{id}/settings", s.requireAuth(s.saveImageSettings))
+	mux.HandleFunc("GET /api/v1/images/{id}/versions", s.requireAuth(s.listImageVersions))
+	mux.HandleFunc("POST /api/v1/images/{id}/versions", s.requireAuth(s.addImageVersion))
+	mux.HandleFunc("GET /api/v1/images/{id}/versions/{version}/raw", s.requireAuth(s.imageVersionContent))
+	mux.HandleFunc("DELETE /api/v1/images/{id}/versions/{version}", s.requireAuth(s.deleteImageVersion))
 	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /api/v1/image-tools/face-preview", s.requireAuth(s.facePreview))
+	mux.HandleFunc("POST /api/v1/image-tools/face-preview", s.requireAuth(s.facePreview))
 
 	// 认证：均为同源 JSON 接口，未登录返回 401
 	mux.HandleFunc("POST /api/v1/auth/request", s.authRequest)

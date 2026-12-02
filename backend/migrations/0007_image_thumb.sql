@@ -1,0 +1,1 @@
+ALTER TABLE image_library ADD COLUMN thumb MEDIUMBLOB NULL;

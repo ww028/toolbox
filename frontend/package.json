@@ -13,6 +13,7 @@
     "dev:local": "VITE_MODE=local vite"
   },
   "dependencies": {
+    "fflate": "^0.8.3",
     "github-slugger": "^2.0.0",
     "katex": "^0.16.22",
     "react": "^19.1.0",

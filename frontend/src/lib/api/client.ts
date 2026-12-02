@@ -12,7 +12,7 @@ import type {
 
 export type { FileDetail, FilePage, FileSummary, UploadFailure, UploadResult } from '@/lib/repo/types'
 
-const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1'
+export const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1'
 
 export class ApiError extends Error {
   constructor(
@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-async function parseError(res: Response): Promise<ApiError> {
+export async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as { error?: { code?: string; message?: string } }
     return new ApiError(
