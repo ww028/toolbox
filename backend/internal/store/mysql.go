@@ -255,30 +255,43 @@ func (m *MySQL) Delete(ctx context.Context, owner string, id int64) error {
 	return nil
 }
 
-// EnsureAccount 登录后登记账号；插入成功说明这是该实例的第一个账号。
-func (m *MySQL) EnsureAccount(ctx context.Context, uid, email string) (bool, error) {
-	res, err := m.db.ExecContext(ctx,
+func (m *MySQL) EnsureAccount(ctx context.Context, uid, email string) (bool, int64, error) {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, 0, err
+	}
+	defer tx.Rollback()
+
+	var claimant sql.NullString
+	var closed bool
+	if err := tx.QueryRowContext(ctx, "SELECT uid, closed FROM first_account_claim WHERE id = 1 FOR UPDATE").Scan(&claimant, &closed); err != nil {
+		return false, 0, err
+	}
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO account(uid, email) VALUES(?, ?)
 		 ON DUPLICATE KEY UPDATE email = VALUES(email), last_login_at = CURRENT_TIMESTAMP`,
 		uid, email)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, err
+	complete := !closed && (!claimant.Valid || claimant.String == uid)
+	var claimed int64
+	if complete {
+		res, err := tx.ExecContext(ctx, "UPDATE document SET owner = ? WHERE owner = ''", uid)
+		if err != nil {
+			return false, 0, err
+		}
+		if claimed, err = res.RowsAffected(); err != nil {
+			return false, 0, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE first_account_claim SET uid = ?, closed = TRUE WHERE id = 1", uid); err != nil {
+			return false, 0, err
+		}
 	}
-	// 新插入返回 1；更新已有行返回 2（或 0，若值完全相同）
-	return n == 1, nil
-}
-
-// ClaimUnowned 把存量无主文档划给第一个登录的账号。
-func (m *MySQL) ClaimUnowned(ctx context.Context, uid string) (int64, error) {
-	res, err := m.db.ExecContext(ctx, "UPDATE document SET owner = ? WHERE owner = ''", uid)
-	if err != nil {
-		return 0, err
+	if err := tx.Commit(); err != nil {
+		return false, 0, err
 	}
-	return res.RowsAffected()
+	return complete, claimed, nil
 }
 
 // SetShareToken 写入或撤销共享令牌（空串写入 NULL，撤销后旧链接立即失效）。

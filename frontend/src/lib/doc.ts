@@ -20,9 +20,9 @@ export function extractTitle(content: string, filename: string): string {
   return (fallback || filename).slice(0, TITLE_MAX)
 }
 
-/** 与后端一致：对文件原始字节做 SHA-256，十六进制小写 */
-export async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', buffer)
+/** 对实际保存的 UTF-8 正文做 SHA-256，与服务端去重口径一致。 */
+export async function contentChecksum(content: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
   return Array.from(new Uint8Array(digest))
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('')

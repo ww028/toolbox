@@ -155,18 +155,7 @@ func (s *Service) Delete(ctx context.Context, owner string, id int64) error {
 
 // EnsureAccount 登记账号；实例里第一个账号会接手登录前留下的无主文档。
 func (s *Service) EnsureAccount(ctx context.Context, uid, email string) (bool, int64, error) {
-	created, err := s.store.EnsureAccount(ctx, uid, email)
-	if err != nil {
-		return false, 0, err
-	}
-	if !created {
-		return false, 0, nil
-	}
-	claimed, err := s.store.ClaimUnowned(ctx, uid)
-	if err != nil {
-		return true, 0, err
-	}
-	return true, claimed, nil
+	return s.store.EnsureAccount(ctx, uid, email)
 }
 
 var shareTokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)

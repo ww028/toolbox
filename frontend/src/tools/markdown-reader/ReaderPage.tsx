@@ -28,7 +28,7 @@ export default function ReaderPage() {
   const [width, setWidth] = useState(760)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
-  const [dirty, setDirty] = useState(false)
+  const dirty = editing && draft !== content
   const [saveHint, setSaveHint] = useState('')
   const [conflict, setConflict] = useState(false)
   const [previewVisible, setPreviewVisible] = useState(true)
@@ -85,7 +85,7 @@ export default function ReaderPage() {
   const handleToggleTask = async (offset: number, checked: boolean) => {
     if (!doc || saving) return
 
-    const next = content.slice(0, offset + 1) + (checked ? 'x' : ' ') + content.slice(offset + 2)
+    const next = content.slice(0, offset + 1) + (checked ? 'x' : ' ') + content.slice(offset + (content[offset + 1] === ']' ? 1 : 2))
     if (next === content) return
 
     const previous = content
@@ -108,7 +108,6 @@ export default function ReaderPage() {
 
   const startEdit = () => {
     setDraft(content)
-    setDirty(false)
     setSaveError('')
     setSaveHint('')
     setConflict(false)
@@ -119,7 +118,6 @@ export default function ReaderPage() {
   const cancelEdit = () => {
     if (dirty && !window.confirm('放弃未保存的修改？')) return
     setDraft(content)
-    setDirty(false)
     setSaveError('')
     setSaveHint('')
     setConflict(false)
@@ -150,13 +148,11 @@ export default function ReaderPage() {
       const saved = await repo.saveContent(doc.id, draft, baseRevision ?? revision)
       setDoc((current) => (current ? { ...current, ...saved } : current))
       setContent(saved.content)
-      setDraft(saved.content)
       setRevision(saved.revision)
-      setDirty(false)
       setConflict(false)
       setSaveHint('已保存')
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+      if (err instanceof ApiError && err.status === 409 && err.code !== 'checksum_conflict') {
         setConflict(true)
       } else {
         setSaveError(err instanceof ApiError ? err.message : '保存失败，请重试')
@@ -174,7 +170,6 @@ export default function ReaderPage() {
       setContent(latest.content)
       setDraft(latest.content)
       setRevision(latest.revision)
-      setDirty(false)
       setConflict(false)
       setSaveHint('已载入最新内容')
     } catch (err) {
@@ -205,7 +200,7 @@ export default function ReaderPage() {
       const start = el.selectionStart
       const end = el.selectionEnd
       setDraft((current) => current.slice(0, start) + '  ' + current.slice(end))
-      setDirty(true)
+      setSaveHint('')
       requestAnimationFrame(() => {
         el.selectionStart = start + 2
         el.selectionEnd = start + 2
@@ -261,7 +256,7 @@ export default function ReaderPage() {
           </div>
         </div>
       ) : (
-        (saving || saveError || saveHint) && (
+        (saving || saveError || (!dirty && saveHint)) && (
           <div className={`reader-save-hint${saveError ? ' is-error' : ''}`}>
             {saveError || (saving ? '保存中…' : saveHint)}
           </div>
@@ -288,7 +283,6 @@ export default function ReaderPage() {
               aria-label="Markdown 正文"
               onChange={(event) => {
                 setDraft(event.target.value)
-                setDirty(true)
                 setSaveHint('')
               }}
               onKeyDown={handleEditorKeyDown}

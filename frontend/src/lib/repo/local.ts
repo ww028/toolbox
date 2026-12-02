@@ -3,7 +3,8 @@
  * 字段与服务器版完全一致（含 revision），这样页面逻辑只有一份。
  */
 import { ApiError } from '@/lib/api/client'
-import { byteSize, extractTitle, isMarkdownFile, sha256Hex } from '@/lib/doc'
+import { byteSize, contentChecksum, extractTitle, isMarkdownFile } from '@/lib/doc'
+import { insertDocument, readAll, readOne, removeDocument, updateDocument, type DocRecord } from './local-store'
 import type {
   DocumentRepository,
   FileDetail,
@@ -14,94 +15,8 @@ import type {
   UploadResult,
 } from './types'
 
-const DB_NAME = 'toolbox-local'
-const DB_VERSION = 1
-const DOC_STORE = 'docs'
-const META_STORE = 'meta'
 const MAX_UPLOAD_BYTES = 10 << 20
 const TITLE_MAX = 200
-
-interface DocRecord extends FileDetail {
-  checksum: string
-}
-
-let dbPromise: Promise<IDBDatabase> | null = null
-
-function openDB(): Promise<IDBDatabase> {
-  if (dbPromise) return dbPromise
-  dbPromise = new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new ApiError('当前环境不支持浏览器本地存储，请用静态服务器方式打开', 0, 'storage_unavailable'))
-      return
-    }
-    const request = indexedDB.open(DB_NAME, DB_VERSION)
-    request.onupgradeneeded = () => {
-      const db = request.result
-      if (!db.objectStoreNames.contains(DOC_STORE)) {
-        const store = db.createObjectStore(DOC_STORE, { keyPath: 'id' })
-        store.createIndex('checksum', 'checksum', { unique: true })
-      }
-      if (!db.objectStoreNames.contains(META_STORE)) {
-        db.createObjectStore(META_STORE, { keyPath: 'key' })
-      }
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () =>
-      reject(new ApiError('浏览器本地存储不可用（file:// 打开时会被禁用）', 0, 'storage_unavailable'))
-  })
-  return dbPromise
-}
-
-function runTx<T>(storeName: string, mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T> {
-  return openDB().then(
-    (db) =>
-      new Promise<T>((resolve, reject) => {
-        const tx = db.transaction(storeName, mode)
-        const store = tx.objectStore(storeName)
-        let result: T | undefined
-        let settled = false
-        const done = (value: T) => {
-          if (settled) return
-          settled = true
-          resolve(value)
-        }
-        try {
-          const request = fn(store)
-          if (request) request.onsuccess = () => (result = request.result)
-        } catch (err) {
-          reject(err)
-          return
-        }
-        tx.oncomplete = () => done(result as T)
-        tx.onerror = () => reject(tx.error ?? new Error('本地存储写入失败'))
-        tx.onabort = () => reject(tx.error ?? new Error('本地存储写入被中止'))
-      }),
-  )
-}
-
-async function readAll(): Promise<DocRecord[]> {
-  return runTx<DocRecord[]>(DOC_STORE, 'readonly', (store) => store.getAll() as IDBRequest<DocRecord[]>)
-}
-
-async function readOne(id: number): Promise<DocRecord | undefined> {
-  return runTx<DocRecord | undefined>(DOC_STORE, 'readonly', (store) => store.get(id) as IDBRequest<DocRecord | undefined>)
-}
-
-interface MetaRecord {
-  key: string
-  value: number
-}
-
-async function nextId(): Promise<number> {
-  const meta = await runTx<MetaRecord | undefined>(META_STORE, 'readonly', (store) =>
-    store.get('seq') as IDBRequest<MetaRecord | undefined>,
-  ).catch(() => undefined)
-  const next = (meta?.value ?? 0) + 1
-  await runTx(META_STORE, 'readwrite', (store) => {
-    store.put({ key: 'seq', value: next })
-  })
-  return next
-}
 
 function toSummary(record: DocRecord): FileSummary {
   const { content: _content, checksum: _checksum, ...summary } = record
@@ -142,8 +57,6 @@ export const localRepository: DocumentRepository = {
 
   async uploadFiles(files: File[]): Promise<UploadResult> {
     const result: UploadResult = { items: [], duplicated: [], failures: [] }
-    const existing = await readAll()
-    const checksums = new Set(existing.map((record) => record.checksum))
 
     for (const file of files) {
       const failure = (code: string, message: string) => result.failures.push({ filename: file.name, code, message })
@@ -155,38 +68,19 @@ export const localRepository: DocumentRepository = {
         failure('too_large', '单文件超过 10MB')
         continue
       }
-      const bytes = await file.arrayBuffer()
-      const checksum = await sha256Hex(bytes)
-      if (checksums.has(checksum)) {
-        result.duplicated.push({
-          id: 0,
-          title: extractTitle(new TextDecoder().decode(bytes), file.name),
-          filename: file.name,
-          size: file.size,
-          revision: 0,
-          createdAt: '',
-          updatedAt: '',
-        })
-        continue
-      }
-      const content = new TextDecoder().decode(bytes)
+      const content = await file.text()
       const now = new Date().toISOString()
-      const record: DocRecord = {
-        id: await nextId(),
+      const { record, created } = await insertDocument({
         title: extractTitle(content, file.name),
         filename: file.name,
-        size: file.size,
+        size: byteSize(content),
         revision: 0,
         createdAt: now,
         updatedAt: now,
         content,
-        checksum,
-      }
-      await runTx(DOC_STORE, 'readwrite', (store) => {
-        store.add(record)
+        checksum: await contentChecksum(content),
       })
-      checksums.add(checksum)
-      result.items.push(toSummary(record))
+      result[created ? 'items' : 'duplicated'].push(toSummary(record))
     }
     return result
   },
@@ -196,38 +90,23 @@ export const localRepository: DocumentRepository = {
     if (!trimmed || trimmed.length > TITLE_MAX) {
       throw new ApiError('标题长度需在 1–200 字之间', 400, 'invalid_title')
     }
-    const record = await readOne(id)
-    if (!record) throw new ApiError('文件不存在', 404, 'not_found')
-    const updated: DocRecord = { ...record, title: trimmed, updatedAt: new Date().toISOString() }
-    await runTx(DOC_STORE, 'readwrite', (store) => {
-      store.put(updated)
-    })
+    const updated = await updateDocument(id, (record) => ({ ...record, title: trimmed, updatedAt: new Date().toISOString() }))
     return toSummary(updated)
   },
 
   async saveContent(id: number, content: string, baseRevision: number): Promise<FileDetail> {
-    const record = await readOne(id)
-    if (!record) throw new ApiError('文件不存在', 404, 'not_found')
-    if (record.revision !== baseRevision) throw conflictError()
-    const updated: DocRecord = {
-      ...record,
-      title: extractTitle(content, record.filename),
-      content,
-      size: byteSize(content),
-      revision: record.revision + 1,
-      updatedAt: new Date().toISOString(),
-    }
-    await runTx(DOC_STORE, 'readwrite', (store) => {
-      store.put(updated)
+    const checksum = await contentChecksum(content)
+    const updated = await updateDocument(id, (record) => {
+      if (record.revision !== baseRevision) throw conflictError()
+      return { ...record, title: extractTitle(content, record.filename), content, checksum,
+        size: byteSize(content), revision: record.revision + 1, updatedAt: new Date().toISOString() }
     })
     const { checksum: _checksum, ...detail } = updated
     return detail
   },
 
   async deleteFile(id: number): Promise<void> {
-    await runTx(DOC_STORE, 'readwrite', (store) => {
-      store.delete(id)
-    })
+    await removeDocument(id)
   },
 
   async downloadFile(id: number, filename: string): Promise<void> {
@@ -267,8 +146,6 @@ export const localRepository: DocumentRepository = {
     }
     const documents = parsed.documents ?? []
     if (!Array.isArray(documents)) throw new ApiError('备份文件格式不正确', 400, 'invalid_backup')
-    const existing = await readAll()
-    const checksums = new Set(existing.map((record) => record.checksum))
     let imported = 0
     let skipped = 0
     for (const doc of documents) {
@@ -276,16 +153,9 @@ export const localRepository: DocumentRepository = {
         skipped += 1
         continue
       }
-      const bytes = new TextEncoder().encode(doc.content).buffer as ArrayBuffer
-      const checksum = doc.checksum || (await sha256Hex(bytes))
-      if (checksums.has(checksum)) {
-        skipped += 1
-        continue
-      }
       const now = new Date().toISOString()
       const filename = doc.filename?.trim() || 'imported.md'
-      const record: DocRecord = {
-        id: await nextId(),
+      const { created } = await insertDocument({
         title: (doc.title?.trim() || extractTitle(doc.content, filename)).slice(0, TITLE_MAX),
         filename,
         size: byteSize(doc.content),
@@ -293,15 +163,11 @@ export const localRepository: DocumentRepository = {
         createdAt: doc.createdAt || now,
         updatedAt: doc.updatedAt || now,
         content: doc.content,
-        checksum,
-      }
-      await runTx(DOC_STORE, 'readwrite', (store) => {
-        store.add(record)
+        checksum: await contentChecksum(doc.content),
       })
-      checksums.add(checksum)
-      imported += 1
+      if (created) imported += 1
+      else skipped += 1
     }
     return { imported, skipped }
   },
 }
-

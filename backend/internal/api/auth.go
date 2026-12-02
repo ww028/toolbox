@@ -135,11 +135,13 @@ func (s *Server) authDevLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request, email string) {
 	uid := s.auth.UID(email)
-	created, claimed, err := s.svc.EnsureAccount(r.Context(), uid, email)
+	completed, claimed, err := s.svc.EnsureAccount(r.Context(), uid, email)
 	if err != nil {
 		log.Printf("ensure account: %v", err)
-	} else if created {
-		log.Printf("[auth] 首个账号 %s 建立，接手无主文档 %d 篇", email, claimed)
+		writeError(w, http.StatusServiceUnavailable, "account_unavailable", "账号登记失败，请稍后重试")
+		return
+	} else if completed {
+		log.Printf("[auth] 首个账号 %s 完成认领，接手无主文档 %d 篇", email, claimed)
 	}
 	s.auth.SetCookie(w, email)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "email": email, "uid": uid})

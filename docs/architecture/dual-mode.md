@@ -35,9 +35,9 @@ exportAll?() / importAll?(file)                        // 仅本地版实现
 ## 3. 纯前端版的关键约定
 
 - **字段与服务器一致**：`id / title / filename / size / revision / createdAt / updatedAt / content / checksum`，勾选的乐观锁逻辑两端相同
-- **纯函数共享**：`lib/doc.ts` 提供 `extractTitle`（首个 H1，回退文件名）、`sha256Hex`（对原始字节）、`isMarkdownFile`，与 Go 侧行为对齐
-- **去重**：`(checksum)` 唯一索引，重复上传进 `duplicated`
-- **备份**：`exportAll` 导出单个 JSON（含正文），`importAll` 按 checksum 跳过重复，导入后可跨浏览器迁移
+- **纯函数共享**：`lib/doc.ts` 提供 `extractTitle`、`contentChecksum`（对实际保存正文的 UTF-8 字节求 SHA-256）和 `isMarkdownFile`。
+- **去重**：上传、导入和编辑在写事务里使用 `checksum` 索引检查重复；编辑在同一事务内校验 `revision`。IndexedDB v2 首次打开会校正旧摘要；若旧库已存在同正文的多个文件，保留各自的 ID。升级时需关闭仍占用数据库的旧版标签页。
+- **备份**：`exportAll` 导出单个 JSON（含正文）；`importAll` 从正文重算摘要，不信任旧备份携带的 checksum。
 - **路由**：本地版用 hash 路由，静态托管无需重写规则；`file://` 打开时 IndexedDB 会被浏览器禁用，此时报「请用静态服务器打开」，不静默失败
 - **能力声明**：`capabilities = { canExportImport, canShare, canLogin, canSync }`，本地版隐藏共享/登录入口
 
@@ -46,6 +46,8 @@ exportAll?() / importAll?(file)                        // 仅本地版实现
 沿用 `model-hub` 的认证内核：邮箱 6 位验证码 → HMAC 签名 Cookie（`toolbox_session`），`uid = HMAC(AUTH_UID_SALT, "email:"+email)[:32]`，鉴权本身不依赖用户表、不依赖 Redis。
 
 已实现：`/api/v1/auth/{request,verify,dev-login,me,logout}`、`requireAuth` 中间件、`owner` 过滤（列表/详情/改名/保存/删除/下载全部带 owner）、首个账号自动认领无主文档。
+
+`0004_first_account_claim.sql` 建立实例唯一的认领记录。账号登记、无主文档改归属和认领完成标记一并提交，事务失败不签发会话。升级时若已有账号，认领资格保留给登记时间唯一最早的账号；若多个账号并列最早，关闭自动认领，剩余无主文档需管理员核实归属。迁移不会改动已有归属。
 
 本地联调（暂无发信通道）：
 ```bash

@@ -41,10 +41,8 @@ type Store interface {
 	// UpdateContent 按版本号更新正文：baseRevision 与库里不一致时返回 ErrConflict。
 	UpdateContent(ctx context.Context, owner string, id int64, content string, size int, checksum string, title string, baseRevision int) (*Document, error)
 	Delete(ctx context.Context, owner string, id int64) error
-	// EnsureAccount 登录后登记账号，created 表示这是该实例的第一个账号
-	EnsureAccount(ctx context.Context, uid, email string) (created bool, err error)
-	// ClaimUnowned 把首次登录前留下的无主文档划给当前账号，返回条数
-	ClaimUnowned(ctx context.Context, uid string) (int64, error)
+	// EnsureAccount 原子登记账号，并在首次认领完成时返回 true 和迁移条数。
+	EnsureAccount(ctx context.Context, uid, email string) (completed bool, claimed int64, err error)
 	// SetShareToken 写入共享令牌哈希；空串表示撤销
 	SetShareToken(ctx context.Context, owner string, id int64, hash string) error
 	// GetShared 按令牌哈希读取任意账号的文档，只用于公开只读分享

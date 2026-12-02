@@ -30,6 +30,10 @@ export function MarkdownView({ content, onToggleTask }: Props) {
     img: ImageRenderer,
     table: TableRenderer,
     li: (props) => <ListItem {...props} content={content} onToggleTask={onToggleTask} />,
+    p: ({ node, children, ...props }) => {
+      const marker = leadingMarker(content, node?.position, false)
+      return <p {...props}>{marker ? renderCellChildren(children, marker, onToggleTask) : children}</p>
+    },
     td: (props) => <TableCell {...props} content={content} onToggleTask={onToggleTask} />,
   }
 
@@ -154,26 +158,25 @@ type CellProps = ComponentPropsWithoutRef<'td'> & ExtraProps & {
 }
 
 function TableCell({ node, children, content, onToggleTask, ...rest }: CellProps) {
-  const start = node?.position?.start?.offset
-  const marker = typeof start === 'number' ? leadingMarker(content, start) : null
+  const marker = leadingMarker(content, node?.position, true)
 
   return <td {...rest}>{renderCellChildren(children, marker, onToggleTask)}</td>
 }
 
-const CELL_PREFIX = /^\s*\[(\s|x|X)\]\s*/
+const CELL_PREFIX = /^\s*\[([ xX]?)\]\s*/
 
 function renderCellChildren(children: ReactNode, marker: Marker | null, onToggleTask?: ToggleHandler): ReactNode {
   const list = Children.toArray(children)
   const first = list[0]
-  if (typeof first !== 'string') return children
+  if (!marker || typeof first !== 'string') return children
 
   const match = CELL_PREFIX.exec(first)
   if (!match) return children
 
-  const checked = marker ? marker.checked : match[1].toLowerCase() === 'x'
+  const checked = marker.checked
   const rest = first.slice(match[0].length)
 
-  if (marker && onToggleTask) {
+  if (onToggleTask) {
     list[0] = (
       <button
         key="cell-checkbox"
@@ -209,11 +212,14 @@ function markerNear(content: string, start?: number, end?: number): Marker | nul
   return { offset: start + match.index, checked: match[1].toLowerCase() === 'x' }
 }
 
-function leadingMarker(content: string, start: number): Marker | null {
-  const slice = content.slice(start, start + 64)
-  const match = /\[([ xX])\]\s/.exec(slice)
+function leadingMarker(content: string, position: NonNullable<ExtraProps['node']>['position'], cell: boolean): Marker | null {
+  const start = position?.start.offset
+  const end = position?.end.offset
+  if (start === undefined || end === undefined) return null
+  const pattern = cell ? /^(\|?[ \t]*)\[([ xX]?)\]/ : /^()\[([ xX]?)\](?=\s|$)/
+  const match = pattern.exec(content.slice(start, end))
   if (!match) return null
-  return { offset: start + match.index, checked: match[1].toLowerCase() === 'x' }
+  return { offset: start + match[1].length, checked: match[2].toLowerCase() === 'x' }
 }
 
 /* ---------- 工具函数 ---------- */
