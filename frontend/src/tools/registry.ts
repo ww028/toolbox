@@ -26,4 +26,10 @@ export const TOOLS: ToolMeta[] = [
     description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',
     status: 'ready',
   },
+  {
+    slug: 'ebook-reader',
+    name: '电子书阅读器',
+    description: '打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。',
+    status: 'ready',
+  },
 ]
