@@ -1,6 +1,8 @@
 import ePub from 'epubjs'
 import { request, transaction } from '@/lib/repo/idb'
 
+export interface Bookmark { id: string; cfi: string; percentage: number; createdAt: number }
+
 export interface Book {
   id: number
   filename: string
@@ -12,6 +14,8 @@ export interface Book {
   cfi?: string
   /** 按章节估算的阅读进度 0-1 */
   percentage?: number
+  lastReadAt?: number
+  bookmarks?: Bookmark[]
 }
 
 const DB_NAME = 'toolbox-ebooks'

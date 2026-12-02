@@ -47,9 +47,25 @@
 .eb-foot { display: flex; align-items: center; gap: 12px; padding-top: 10px; }
 .eb-progress { flex: 1; }
 .eb-percent { min-width: 3em; text-align: right; font-size: var(--text-sm); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.eb-range { flex: 1; min-width: 0; height: 18px; margin: 0; accent-color: var(--color-accent); cursor: pointer; }
 .eb-muted { color: var(--color-text-secondary); }
 .eb-error { color: var(--color-danger); }
 .eb-hint { color: var(--color-text-secondary); }
+
+/* 沉浸阅读：覆盖站点侧栏和页头 */
+.eb-reader.is-immersive { position: fixed; inset: 0; z-index: 60; padding: 14px 22px; background: var(--color-bg); }
+
+/* 书签 */
+.eb-bookmark { display: flex; align-items: center; gap: 4px; }
+.eb-bookmark > button:first-child { flex: 1; min-width: 0; display: block; padding: 6px 12px; text-align: left; font-size: var(--text-sm); color: var(--color-text); }
+.eb-bookmark > button:first-child:hover { background: var(--color-accent-soft); color: var(--color-accent); }
+.eb-bm-del { flex: none; width: 26px; height: 26px; margin-right: 8px; border-radius: 50%; color: var(--color-text-secondary); font-size: 16px; line-height: 1; }
+.eb-bm-del:hover { background: var(--color-bg-subtle); color: var(--color-danger); }
+.eb-toc-list button:disabled { opacity: .5; cursor: default; }
+
+/* 书架排序 */
+.eb-head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.eb-sort { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); font-size: var(--text-sm); }
 
 @media (max-width: 760px) {
   .eb-reader { height: calc(100vh - 130px); }
