@@ -121,8 +121,8 @@ export default function Reader({ book, onBack, onMeta }: {
         onMeta(patch)
         void updateBook(book.id, patch)
       }
-      // spread: 'none' 关闭双页并排，避免宽屏下正文被拆成左右两栏
-      view = instance.renderTo(viewer.current, { width: '100%', height: '100%', flow, spread: 'none' })
+      // 宽屏双栏：阅读区足够宽时并排两页，窄屏保持单栏，避免每栏过窄
+      view = instance.renderTo(viewer.current, { width: '100%', height: '100%', flow, spread: 'auto', minSpreadWidth: 900 })
       rendition.current = view
       view.themes.fontSize(`${fontSize}%`)
       applyTheme(view, theme, lineHeight, padding)
