@@ -48,6 +48,7 @@ function applyTheme(view: any, theme: Theme, lineHeight: number, padding: number
       'line-height': String(lineHeight),
       padding: `0 ${padding}%`,
       'box-sizing': 'border-box',
+      'color-scheme': theme === 'dark' || theme === 'black' ? 'dark' : 'light',
     },
     a: { color: palette.link },
     '::selection': { background: palette.sel },
@@ -252,7 +253,8 @@ export default function Reader({ book, onBack, onMeta }: {
   }
 
   const shown = pending ?? percentage
-  return <section className={`eb-reader${immersive ? ' is-immersive' : ''}`}>
+  // 沉浸模式下整套阅读器界面跟随阅读主题；退出沉浸或离开阅读器后由组件样式自动恢复系统主题
+  return <section className={`eb-reader${immersive ? ' is-immersive' : ''}`} data-eb-theme={theme}>
     <header className="eb-bar">
       <button type="button" className="ghost-button" onClick={() => void back()}>← 书架</button>
       <div className="eb-title"><strong>{book.title}</strong>{book.author && <span>{book.author}</span>}</div>

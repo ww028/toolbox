@@ -39,6 +39,8 @@
 .eb-size { min-width: 3em; text-align: center; font-size: .8rem; color: var(--color-text-secondary); }
 .eb-body { flex: 1; min-height: 0; display: flex; margin-top: 10px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; }
 .eb-view { position: relative; flex: 1; min-width: 0; height: 100%; background: var(--color-bg); }
+/* epub.js 滚动模式容器会连带出现横向滚动条，阅读器内只保留纵向滚动 */
+.eb-view .epub-container { overflow-x: hidden !important; }
 .eb-loading { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: var(--text-sm); color: var(--color-text-secondary); background: var(--color-bg); }
 .eb-toc { width: 260px; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--color-border-light); background: var(--color-bg-subtle); overflow: hidden; }
 .eb-toc-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--color-border-light); }
@@ -61,8 +63,53 @@
 .eb-error { color: var(--color-danger); }
 .eb-hint { color: var(--color-text-secondary); }
 
-/* 沉浸阅读：覆盖站点侧栏和页头 */
-.eb-reader.is-immersive { position: fixed; inset: 0; z-index: 60; padding: 14px 22px; background: var(--color-bg); }
+/* 沉浸阅读：覆盖站点侧栏和页头，并让顶栏、底栏、面板跟随阅读主题；
+   样式只挂在本组件的 class / data 属性上，退出沉浸或离开阅读器即恢复系统主题 */
+.eb-reader.is-immersive {
+  position: fixed; inset: 0; z-index: 60; padding: 14px 22px;
+  height: auto; min-height: 0;
+  color-scheme: light;
+  --eb-bg: #ffffff; --eb-fg: #1f2328; --eb-muted: #646a73; --eb-border: #dee0e3;
+  --eb-subtle: #f7f8fa; --eb-accent: #3370ff; --eb-accent-soft: #e1eaff; --eb-hover: rgb(31 35 41 / 6%);
+  background: var(--eb-bg); color: var(--eb-fg);
+}
+.eb-reader.is-immersive[data-eb-theme='sepia'] {
+  --eb-bg: #f6efe1; --eb-fg: #4a3f30; --eb-muted: #85755e; --eb-border: #e0d3ba;
+  --eb-subtle: #efe5d1; --eb-accent: #9a5b2b; --eb-accent-soft: #e9d8ba; --eb-hover: rgb(74 63 48 / 8%);
+}
+.eb-reader.is-immersive[data-eb-theme='dark'] {
+  color-scheme: dark;
+  --eb-bg: #1f2023; --eb-fg: #e6e7e9; --eb-muted: #a3a7ad; --eb-border: #36383d;
+  --eb-subtle: #26282c; --eb-accent: #8bb4ff; --eb-accent-soft: #2c3a52; --eb-hover: rgb(255 255 255 / 7%);
+}
+.eb-reader.is-immersive[data-eb-theme='black'] {
+  color-scheme: dark;
+  --eb-bg: #000000; --eb-fg: #d0d0d0; --eb-muted: #8b8b8b; --eb-border: #2a2a2a;
+  --eb-subtle: #131313; --eb-accent: #7ea6ff; --eb-accent-soft: #1d2940; --eb-hover: rgb(255 255 255 / 9%);
+}
+.eb-reader.is-immersive .eb-bar { border-bottom-color: var(--eb-border); }
+.eb-reader.is-immersive .eb-title span { color: var(--eb-muted); }
+.eb-reader.is-immersive .ghost-button { border-color: var(--eb-border); color: var(--eb-muted); background: transparent; }
+.eb-reader.is-immersive .ghost-button:hover { border-color: var(--eb-accent); color: var(--eb-accent); }
+.eb-reader.is-immersive .eb-tool { border-color: var(--eb-border); color: var(--eb-muted); }
+.eb-reader.is-immersive .eb-tool:hover { border-color: var(--eb-accent); color: var(--eb-accent); }
+.eb-reader.is-immersive .eb-tool[aria-pressed='true'] { border-color: var(--eb-accent); color: var(--eb-accent); background: var(--eb-accent-soft); }
+.eb-reader.is-immersive .eb-body { border-color: var(--eb-border); }
+.eb-reader.is-immersive .eb-toc { background: var(--eb-subtle); border-color: var(--eb-border); }
+.eb-reader.is-immersive .eb-toc-head { border-bottom-color: var(--eb-border); }
+.eb-reader.is-immersive .link-button { color: var(--eb-accent); }
+.eb-reader.is-immersive .eb-toc-list button { color: var(--eb-fg); }
+.eb-reader.is-immersive .eb-toc-list button:hover,
+.eb-reader.is-immersive .eb-toc-list button.is-current { background: var(--eb-accent-soft); color: var(--eb-accent); }
+.eb-reader.is-immersive .eb-muted,
+.eb-reader.is-immersive .eb-setting > span,
+.eb-reader.is-immersive .eb-size,
+.eb-reader.is-immersive .eb-percent { color: var(--eb-muted); }
+.eb-reader.is-immersive .eb-range { accent-color: var(--eb-accent); }
+.eb-reader.is-immersive .eb-loading { background: var(--eb-bg); color: var(--eb-muted); }
+.eb-reader.is-immersive .eb-bm-del { color: var(--eb-muted); }
+.eb-reader.is-immersive .eb-bm-del:hover { background: var(--eb-hover); color: var(--color-danger); }
+.eb-reader.is-immersive .eb-theme i { border-color: var(--eb-border); }
 
 /* 书签 */
 .eb-bookmark { display: flex; align-items: center; gap: 4px; }
