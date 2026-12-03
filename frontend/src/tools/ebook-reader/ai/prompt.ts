@@ -1,9 +1,20 @@
-import promptText from '../../../../../backend/internal/api/readingprompt/prompt.txt?raw'
-import promptVersion from '../../../../../backend/internal/api/readingprompt/version.txt?raw'
+import wenyanPromptText from '../../../../../backend/internal/api/readingprompt/prompt.txt?raw'
+import wenyanPromptVersion from '../../../../../backend/internal/api/readingprompt/version.txt?raw'
+import translatePromptText from '../../../../../backend/internal/api/readingprompt/translate.txt?raw'
+import translatePromptVersion from '../../../../../backend/internal/api/readingprompt/translate.version.txt?raw'
 
 /** 与 Go 侧 embed 的 readingprompt 保持同一份源文件 */
-export const PROMPT_TEXT = promptText.trim()
-export const PROMPT_VERSION = promptVersion.trim()
+export type AiProfile = 'wenyan' | 'translate'
+
+export const PROMPT_TEXTS: Record<AiProfile, string> = {
+  wenyan: wenyanPromptText.trim(),
+  translate: translatePromptText.trim(),
+}
+
+export const PROMPT_VERSIONS: Record<AiProfile, string> = {
+  wenyan: wenyanPromptVersion.trim(),
+  translate: translatePromptVersion.trim(),
+}
 
 export interface ReadingUnitInput {
   index: number
@@ -11,6 +22,7 @@ export interface ReadingUnitInput {
 }
 
 export interface ReadingInput {
+  profile: AiProfile
   bookTitle: string
   before: string
   units: ReadingUnitInput[]
@@ -32,7 +44,7 @@ export function buildUserMessage(input: ReadingInput): string {
 
 export function buildMessages(input: ReadingInput): ChatMessage[] {
   return [
-    { role: 'system', content: PROMPT_TEXT },
+    { role: 'system', content: PROMPT_TEXTS[input.profile] },
     { role: 'user', content: buildUserMessage(input) },
   ]
 }

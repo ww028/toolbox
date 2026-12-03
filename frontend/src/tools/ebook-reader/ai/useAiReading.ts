@@ -3,7 +3,7 @@ import type { Book } from '../library'
 import { AiRequestError, streamReading } from './client'
 import { getUnits, putUnit, translationKey } from './cache'
 import { extractPage, type PageLocation, type PagePayload, type PageUnit } from './extract'
-import { parseUnitOutput, type ParsedReading } from './prompt'
+import { parseUnitOutput, type AiProfile, type ParsedReading } from './prompt'
 import { PageWindow, type LayoutStyle, type Viewport, type WindowPage } from './pageWindow'
 import type { Theme } from '../theme'
 
@@ -44,6 +44,7 @@ export interface AiViewState {
 
 export interface AiRuntime {
   mode: 'local' | 'server'
+  profile: AiProfile
   ready: boolean
   enabled: boolean
   reason: string
@@ -213,7 +214,7 @@ export function useAiReading(options: Options) {
   }, [])
 
   function runtimeDeps(runtime: AiRuntime) {
-    return `${runtime.mode}|${runtime.ready}|${runtime.enabled}|${runtime.serviceId}|${runtime.model}|${runtime.promptVersion}|${runtime.baseUrl ?? ''}|${runtime.apiKey ? 'key' : ''}|${runtime.recipient}`
+    return `${runtime.mode}|${runtime.profile}|${runtime.ready}|${runtime.enabled}|${runtime.serviceId}|${runtime.model}|${runtime.promptVersion}|${runtime.baseUrl ?? ''}|${runtime.apiKey ? 'key' : ''}|${runtime.recipient}`
   }
 
   async function unitKey(unit: PageUnit, boundary?: string): Promise<string> {
@@ -223,6 +224,7 @@ export function useAiReading(options: Options) {
       unit.chapterHref,
       unit.index,
       unit.text,
+      o.runtime.profile,
       o.runtime.serviceId,
       o.runtime.model,
       o.runtime.promptVersion,
@@ -349,6 +351,7 @@ export function useAiReading(options: Options) {
       note: result.note,
       finishReason: result.finishReason,
       model: o.runtime.model,
+      profile: o.runtime.profile,
       promptVersion: o.runtime.promptVersion,
       createdAt: Date.now(),
     })
@@ -492,10 +495,12 @@ export function useAiReading(options: Options) {
       try {
         const result = await streamReading({
           mode: o.runtime.mode,
+          profile: o.runtime.profile,
           baseUrl: o.runtime.baseUrl,
           apiKey: o.runtime.apiKey,
           model: o.runtime.model,
           input: {
+            profile: o.runtime.profile,
             bookTitle: payload.bookTitle,
             before: payload.before,
             after: payload.after,

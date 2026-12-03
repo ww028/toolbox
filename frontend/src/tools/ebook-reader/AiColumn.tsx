@@ -1,9 +1,11 @@
 import type { CSSProperties, ReactNode, RefObject } from 'react'
 import type { AiViewState } from './ai/useAiReading'
+import type { AiProfile } from './ai/prompt'
 
 interface AiColumnProps {
   state: AiViewState
   bodyRef: RefObject<HTMLDivElement | null>
+  profile: AiProfile
   page: number
   total: number
   percentage: number
@@ -11,7 +13,7 @@ interface AiColumnProps {
   bookTotal: number
   fontSize: number
   lineHeight: number
-  /** 书籍正文字体族，用于让译文与原文外观一致 */
+  /** 书籍正文字体族，用于让译文与原文外观一致；外语翻译模式留空，译文用界面中文字体 */
   textFontFamily: string
   recipient: string
   model: string
@@ -63,7 +65,7 @@ function UnitText({ translation }: { translation: string }) {
 }
 
 export default function AiColumn({
-  state, bodyRef, page, total, percentage, bookPage, bookTotal, fontSize, lineHeight, textFontFamily, recipient, model, mode,
+  state, bodyRef, profile, page, total, percentage, bookPage, bookTotal, fontSize, lineHeight, textFontFamily, recipient, model, mode,
   onConsent, onDecline, onOpenSettings, onRetry, onRegenerate,
 }: AiColumnProps) {
   const label = statusLabel(state)
@@ -76,12 +78,13 @@ export default function AiColumn({
   const notes = state.units
     .map((unit, index) => ({ note: unit.note, index: index + 1 }))
     .filter(item => item.note)
+  const outputName = profile === 'wenyan' ? '现代白话' : '简体中文'
 
   let body: ReactNode
   if (state.status === 'consent') {
     body = <div className="eb-ai-notice">
       <strong>开始前请确认</strong>
-      <p>开启后会翻译本页，并在阅读时提前翻译后面最多 5 页，可能消耗模型额度。每次发送书名、一页原文和前后各最多 400 字给 <b>{recipient || '翻译服务'}</b>。不会上传 EPUB 文件、作者信息、笔记或书签。</p>
+      <p>开启后会把本页原文译成{outputName}，并在阅读时提前翻译后面最多 5 页，可能消耗模型额度。每次发送书名、一页原文和前后各最多 400 字给 <b>{recipient || '翻译服务'}</b>。不会上传 EPUB 文件、作者信息、笔记或书签。</p>
       <div className="eb-ai-notice-actions">
         <button type="button" className="primary-button" onClick={onConsent}>同意并开始</button>
         <button type="button" className="ghost-button" onClick={onDecline}>退出 AI</button>
@@ -125,7 +128,7 @@ export default function AiColumn({
       {(pending || (state.status === 'waiting' && !hasText) || (state.status === 'streaming' && !hasText)) &&
         <p className="eb-ai-hint">正在翻译…</p>}
       {(notes.length > 0 || state.fallbackNote) && <details className="eb-ai-notes">
-        <summary>难点短注</summary>
+        <summary>{profile === 'wenyan' ? '难点短注' : '译注'}</summary>
         {notes.map(item => <div key={item.index} className="eb-ai-note-text">
           {notes.length > 1 && <span className="eb-ai-note-label">第 {item.index} 段</span>}
           {item.note}
@@ -135,7 +138,7 @@ export default function AiColumn({
     </>
   }
 
-  return <aside className="eb-ai" aria-label="AI 译文"
+  return <aside className="eb-ai" aria-label={profile === 'wenyan' ? 'AI 译文' : 'AI 翻译'}
     style={{
       '--eb-ai-font-size': `${(16 * fontSize) / 100}px`,
       '--eb-ai-line-height': String(lineHeight),

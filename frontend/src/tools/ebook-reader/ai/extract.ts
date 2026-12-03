@@ -335,6 +335,13 @@ interface TextSpan { start: number; end: number; text: string }
 const SENTENCE_MARKS = new Set(['。', '！', '？', '；', '!', '?', ';'])
 const SENTENCE_CLOSING = new Set(['”', '’', '」', '』', '）', ')', '》', '】'])
 
+/** 英文句号只在后面是空白或结束时算句末，避开小数、缩写内部和网址里的点 */
+function isSentenceEnd(text: string, index: number): boolean {
+  const char = text[index]
+  if (SENTENCE_MARKS.has(char)) return true
+  return char === '.' && (index + 1 >= text.length || /\s/.test(text[index + 1]))
+}
+
 function splitUnitSentences(text: string): TextSpan[] {
   const spans: TextSpan[] = []
   let start = 0
@@ -346,7 +353,7 @@ function splitUnitSentences(text: string): TextSpan[] {
   for (let i = 0; i < text.length; i += 1) {
     const char = text[i]
     if (char === '\n') { push(i + 1); continue }
-    if (!SENTENCE_MARKS.has(char)) continue
+    if (!isSentenceEnd(text, i)) continue
     let end = i + 1
     while (end < text.length && SENTENCE_CLOSING.has(text[end])) end += 1
     push(end)

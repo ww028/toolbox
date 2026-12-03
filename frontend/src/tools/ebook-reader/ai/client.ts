@@ -1,4 +1,4 @@
-import { buildMessages, type ReadingInput } from './prompt'
+import { buildMessages, type AiProfile, type ReadingInput } from './prompt'
 import { normalizeBaseUrl } from './settings'
 
 const TOTAL_TIMEOUT_MS = 120_000
@@ -36,6 +36,7 @@ export class AiRequestError extends Error {
 
 export interface StreamOptions {
   mode: 'local' | 'server'
+  profile: AiProfile
   baseUrl?: string
   apiKey?: string
   model?: string
@@ -126,6 +127,7 @@ export async function streamReading(options: StreamOptions): Promise<StreamResul
       max_tokens: MAX_TOKENS,
     }
     : {
+      profile: options.profile,
       bookTitle: options.input.bookTitle,
       before: options.input.before,
       after: options.input.after,

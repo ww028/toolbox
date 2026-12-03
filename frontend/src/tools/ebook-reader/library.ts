@@ -1,6 +1,7 @@
 import ePub from 'epubjs'
 import { request, transaction } from '@/lib/repo/idb'
 import { clearBookCache } from './ai/cache'
+import type { AiProfile } from './ai/prompt'
 
 export interface Bookmark { id: string; cfi: string; percentage: number; createdAt: number }
 
@@ -25,6 +26,10 @@ export interface Book {
   filename: string
   title: string
   author: string
+  /** EPUB 的 dc:language，用于推断默认的 AI 阅读模式 */
+  language?: string
+  /** 用户为本书选过的 AI 阅读模式；未设置时按语言自动推断 */
+  aiProfile?: AiProfile
   size: number
   addedAt: number
   cover?: Blob
@@ -72,10 +77,11 @@ async function inspect(buffer: ArrayBuffer, filename: string) {
     return {
       title: (meta?.title || fallback).trim() || fallback,
       author: (meta?.creator || '').trim(),
+      language: (meta?.language || '').trim(),
       cover,
     }
   } catch {
-    return { title: fallback, author: '', cover: undefined }
+    return { title: fallback, author: '', language: '', cover: undefined }
   } finally {
     try { book?.destroy() } catch { /* already destroyed */ }
   }
@@ -94,6 +100,7 @@ export async function addBook(file: File): Promise<Book> {
     filename: file.name,
     title: meta.title,
     author: meta.author,
+    language: meta.language || undefined,
     size: file.size,
     addedAt: Date.now(),
     cover: meta.cover,

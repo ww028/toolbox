@@ -4,7 +4,7 @@ import { isLocalMode } from '@/lib/repo'
 import AiColumn from './AiColumn'
 import { useAiReading, type AiRuntime } from './ai/useAiReading'
 import { useSyncScroll } from './ai/syncScroll'
-import { PROMPT_VERSION } from './ai/prompt'
+import { PROMPT_VERSIONS, type AiProfile } from './ai/prompt'
 import { clearAllTranslations } from './ai/cache'
 import {
   AI_NOTICE_VERSION, DEFAULT_MODEL, forgetKeyForBase, getKeyForBase, hasKeyForBase, hostOf,
@@ -23,6 +23,11 @@ interface ServerAiConfig {
   promptVersion?: string
   recipientHost?: string
   serviceId?: string
+  profiles?: Record<string, {
+    model?: string
+    promptVersion?: string
+    serviceId?: string
+  }>
 }
 
 interface PopoverState {
@@ -68,6 +73,13 @@ const message = (e: unknown) => e instanceof Error ? e.message : '电子书打�
 const time = (n: number) => new Date(n).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 /** 已读百分比统一保留两位小数，长篇书籍也能看到变化 */
 const percentText = (value: number) => (Math.min(1, Math.max(0, value)) * 100).toFixed(2)
+
+/** 未显式选过模式时：中文（含文言）默认助读，其他语言默认翻译；缺少语言信息时保持现有文言行为 */
+function inferAiProfile(language: string | undefined): AiProfile {
+  const lang = (language || '').trim().toLowerCase()
+  if (!lang) return 'wenyan'
+  return lang.startsWith('zh') ? 'wenyan' : 'translate'
+}
 
 /** 全书页码按 epub.js locations 划分，每 600 字一个位置；字体变化不影响总数 */
 const LOCATION_BREAK = 600
@@ -197,6 +209,9 @@ export default function Reader({ book, onBack, onMeta }: {
   const [bookPage, setBookPage] = useState({ page: 0, total: 0 })
   const locationsReady = useRef(false)
   const [aiMode, setAiMode] = useState(initial.ai)
+  /** AI 阅读模式：文言助读或外语翻译；按书记住，未选过时按语言推断 */
+  const [aiProfile, setAiProfile] = useState<AiProfile>(() => book.aiProfile ?? inferAiProfile(book.language))
+  const profilePickedRef = useRef(Boolean(book.aiProfile))
   /** 书籍正文的字体族：译文栏跟随它，避免左右两边字重与字面大小观感不一致 */
   const [aiFontFamily, setAiFontFamily] = useState('')
   const [isNarrow, setIsNarrow] = useState(false)
@@ -216,9 +231,13 @@ export default function Reader({ book, onBack, onMeta }: {
   const [serverAiError, setServerAiError] = useState('')
 
   const apiKey = (() => { void keyTick; return getKeyForBase(localAi.baseUrl) })()
+  const profileVersion = PROMPT_VERSIONS[aiProfile]
+  const serverProfile = serverAi?.profiles?.[aiProfile]
+  const serverHasProfiles = Boolean(serverAi?.profiles)
   const runtime: AiRuntime = isLocalMode
     ? {
       mode: 'local',
+      profile: aiProfile,
       ready: true,
       enabled: isUsableBaseUrl(localAi.baseUrl) && Boolean(localAi.model.trim()) && Boolean(apiKey),
       reason: !isUsableBaseUrl(localAi.baseUrl)
@@ -227,19 +246,22 @@ export default function Reader({ book, onBack, onMeta }: {
       recipient: hostOf(localAi.baseUrl),
       serviceId: localAi.baseUrl,
       model: localAi.model,
-      promptVersion: PROMPT_VERSION,
+      promptVersion: profileVersion,
       baseUrl: localAi.baseUrl,
       apiKey,
     }
     : {
       mode: 'server',
+      profile: aiProfile,
       ready: Boolean(serverAi) || Boolean(serverAiError),
-      enabled: Boolean(serverAi?.enabled),
-      reason: serverAiError || (serverAi && !serverAi.enabled ? 'AI 阅读未配置' : ''),
+      enabled: Boolean(serverAi?.enabled) && (serverHasProfiles ? Boolean(serverProfile) : aiProfile === 'wenyan'),
+      reason: serverAiError || (serverAi && !serverAi.enabled
+        ? 'AI 阅读未配置'
+        : serverHasProfiles && !serverProfile ? '服务端未提供该阅读模式' : ''),
       recipient: serverAi?.recipientHost ?? '',
-      serviceId: serverAi?.serviceId ?? '',
-      model: serverAi?.model ?? '',
-      promptVersion: serverAi?.promptVersion ?? PROMPT_VERSION,
+      serviceId: serverProfile?.serviceId ?? (aiProfile === 'wenyan' ? serverAi?.serviceId : '') ?? '',
+      model: serverProfile?.model ?? (aiProfile === 'wenyan' ? serverAi?.model : '') ?? '',
+      promptVersion: serverProfile?.promptVersion ?? (aiProfile === 'wenyan' ? serverAi?.promptVersion : undefined) ?? profileVersion,
     }
   const consentOk = isConsentValid(consent, {
     mode: runtime.mode,
@@ -341,10 +363,14 @@ export default function Reader({ book, onBack, onMeta }: {
       const patch: Partial<Book> = {}
       if (meta?.title && meta.title !== book.title) patch.title = meta.title
       if (meta?.creator && meta.creator !== book.author) patch.author = meta.creator
+      const language = (meta?.language || '').trim()
+      if (language && language !== book.language) patch.language = language
       if (Object.keys(patch).length) {
         onMeta(patch)
         void updateBook(book.id, patch)
       }
+      // 旧书没有 dc:language：读到元数据后补一次推断；用户手动选过模式就不再覆盖
+      if (!profilePickedRef.current && language) setAiProfile(inferAiProfile(language))
       // 宽屏双栏：阅读区足够宽时并排两页，窄屏保持单栏；AI 模式首帧就必须是单页
       view = instance.renderTo(viewer.current, {
         width: '100%', height: '100%', flow,
@@ -798,6 +824,14 @@ export default function Reader({ book, onBack, onMeta }: {
     setAiMode(true)
   }
 
+  /** 用户显式选定模式：按书记住，之后不再被语言推断覆盖 */
+  function changeAiProfile(next: AiProfile) {
+    profilePickedRef.current = true
+    setAiProfile(next)
+    onMeta({ aiProfile: next })
+    void updateBook(book.id, { aiProfile: next })
+  }
+
   function acceptConsent() {
     const record: AiConsent = {
       noticeVersion: AI_NOTICE_VERSION,
@@ -922,6 +956,16 @@ export default function Reader({ book, onBack, onMeta }: {
               </button>)}
             </div>
           </div>
+          <div className="eb-setting">
+            <span>AI 阅读模式</span>
+            <div className="eb-choices">
+              <button type="button" className="eb-tool" aria-pressed={aiProfile === 'wenyan'} onClick={() => changeAiProfile('wenyan')}>文言助读</button>
+              <button type="button" className="eb-tool" aria-pressed={aiProfile === 'translate'} onClick={() => changeAiProfile('translate')}>外语翻译</button>
+            </div>
+            <p className="eb-hint">{aiProfile === 'wenyan'
+              ? '把文言原文译成现代白话，难处给短注，适合古籍与文言选读。'
+              : '把外语原文译成简体中文，左右对照，适合英文等外文书。'}</p>
+          </div>
           {isLocalMode ? <div className="eb-setting eb-ai-setting">
             <span>AI 阅读</span>
             <p className="eb-hint">Key 只保存在当前浏览器。开启后会提前翻译后面最多 5 页，可能消耗模型额度。</p>
@@ -998,6 +1042,7 @@ export default function Reader({ book, onBack, onMeta }: {
       {aiMode && <AiColumn
         state={ai.state}
         bodyRef={aiBody}
+        profile={aiProfile}
         page={chapterPage.page}
         total={chapterPage.total}
         percentage={percentage}
@@ -1005,7 +1050,7 @@ export default function Reader({ book, onBack, onMeta }: {
         bookTotal={bookPage.total}
         fontSize={fontSize}
         lineHeight={lineHeight}
-        textFontFamily={aiFontFamily}
+        textFontFamily={aiProfile === 'wenyan' ? aiFontFamily : ''}
         recipient={runtime.recipient}
         model={runtime.model}
         mode={runtime.mode}

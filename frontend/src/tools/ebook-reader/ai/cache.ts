@@ -16,6 +16,8 @@ export interface UnitRecord {
   note: string
   finishReason: string
   model: string
+  /** 阅读模式（noun: wenyan / translate），排查缓存来源用 */
+  profile?: string
   promptVersion: string
   createdAt: number
 }
