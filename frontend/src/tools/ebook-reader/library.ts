@@ -1,7 +1,24 @@
 import ePub from 'epubjs'
 import { request, transaction } from '@/lib/repo/idb'
+import { clearBookCache } from './ai/cache'
 
 export interface Bookmark { id: string; cfi: string; percentage: number; createdAt: number }
+
+export type AnnotationColor = 'yellow' | 'green' | 'blue'
+
+export interface Annotation {
+  id: string
+  /** 选区的 CFI Range */
+  cfi: string
+  /** 选中文字，列表展示用（存储时截断） */
+  text: string
+  color: AnnotationColor
+  /** 批注内容 */
+  note?: string
+  /** 标记时的阅读进度 0-1 */
+  percentage?: number
+  createdAt: number
+}
 
 export interface Book {
   id: number
@@ -16,6 +33,7 @@ export interface Book {
   percentage?: number
   lastReadAt?: number
   bookmarks?: Bookmark[]
+  annotations?: Annotation[]
 }
 
 const DB_NAME = 'toolbox-ebooks'
@@ -108,4 +126,14 @@ export async function removeBook(id: number) {
     await request(tx.objectStore('books').delete(id))
     await request(tx.objectStore('files').delete(id))
   })
+  // 删书后清掉该书 AI 译文，重新导入不会串到旧结果
+  await clearBookCache(id)
+  // 全书页码缓存按书 id 清理
+  try {
+    const prefix = `toolbox-ebook-locations:v1:${id}:`
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index)
+      if (key?.startsWith(prefix)) localStorage.removeItem(key)
+    }
+  } catch { /* 隐私模式等场景忽略 */ }
 }

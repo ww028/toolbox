@@ -15,16 +15,22 @@ function BookCard({ book, onOpen, onRemove }: { book: Book; onOpen: () => void; 
     setCover(url)
     return () => URL.revokeObjectURL(url)
   }, [book.id, book.cover])
-  const pct = Math.round((book.percentage ?? 0) * 100)
+  const progress = Math.min(100, Math.max(0, (book.percentage ?? 0) * 100))
+  const progressText = progress > 0 ? progress.toFixed(2) : ''
   return <div className="eb-card">
-    <button type="button" className="eb-cover" onClick={onOpen}>
-      {cover ? <img src={cover} alt={book.title} /> : <span className="eb-cover-fallback">{book.title.slice(0, 1)}</span>}
+    <button type="button" className="eb-cover" aria-label={`打开 ${book.title}`} onClick={onOpen}>
+      {cover
+        ? <img src={cover} alt={book.title} />
+        : <span className="eb-cover-fallback" aria-hidden="true">
+          <span className="eb-cover-title">{book.title}</span>
+          <span className="eb-cover-author">{book.author || '未知作者'}</span>
+        </span>}
     </button>
     <div className="eb-card-info">
       <button type="button" className="eb-open" onClick={onOpen}><strong title={book.title}>{book.title}</strong></button>
       <small>{book.author || '未知作者'} · {bytes(book.size)}</small>
-      {pct > 0 && <div className="eb-card-progress"><div style={{ width: `${pct}%` }} /></div>}
-      <small className="eb-muted">{pct > 0 ? `已读 ${pct}%` : '未开始'}{book.bookmarks?.length ? ` · ${book.bookmarks.length} 个书签` : ''}</small>
+      {progress > 0 && <div className="eb-card-progress"><div style={{ width: `${progress}%` }} /></div>}
+      <small className="eb-muted">{progress > 0 ? `已读 ${progressText}%` : '未开始'}{book.bookmarks?.length ? ` · ${book.bookmarks.length} 个书签` : ''}{book.annotations?.length ? ` · ${book.annotations.length} 个标记` : ''}</small>
     </div>
     <button type="button" className="eb-remove" aria-label={`删除 ${book.title}`} onClick={onRemove}>删除</button>
   </div>

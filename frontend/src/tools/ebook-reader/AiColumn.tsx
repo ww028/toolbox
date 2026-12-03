@@ -1,0 +1,161 @@
+import type { CSSProperties, ReactNode, RefObject } from 'react'
+import type { AiViewState } from './ai/useAiReading'
+
+interface AiColumnProps {
+  state: AiViewState
+  bodyRef: RefObject<HTMLDivElement | null>
+  page: number
+  total: number
+  percentage: number
+  bookPage: number
+  bookTotal: number
+  fontSize: number
+  lineHeight: number
+  /** 书籍正文字体族，用于让译文与原文外观一致 */
+  textFontFamily: string
+  recipient: string
+  model: string
+  mode: 'local' | 'server'
+  onConsent: () => void
+  onDecline: () => void
+  onOpenSettings: () => void
+  onRetry: () => void
+  onRegenerate: () => void
+}
+
+function statusLabel(state: AiViewState): string {
+  if (state.status === 'waiting') return '等待中'
+  if (state.status === 'streaming') return '生成中'
+  if (state.status === 'done') {
+    if (state.incomplete) return '可能不完整'
+    return state.cached ? '已缓存' : '已完成'
+  }
+  if (state.status === 'error') return '失败'
+  return ''
+}
+
+function UnitTags({ unit }: { unit: AiViewState['units'][number] }) {
+  if (!unit.startsBeforePage && !unit.endsAfterPage) return null
+  return <div className="eb-ai-unit-tags">
+    {unit.startsBeforePage && <span>承接上页</span>}
+    {unit.endsAfterPage && <span>接下页</span>}
+  </div>
+}
+
+function splitPageBreak(text: string): { before: string; after: string } {
+  const at = text.indexOf('【分页】')
+  if (at < 0) return { before: text, after: '' }
+  return {
+    before: text.slice(0, at).trimEnd(),
+    after: text.slice(at + '【分页】'.length).trimStart(),
+  }
+}
+
+function UnitText({ translation }: { translation: string }) {
+  const { before, after } = splitPageBreak(translation)
+  return <>
+    {before && <div className="eb-ai-text">{before}</div>}
+    {after && <>
+      <div className="eb-ai-page-break"><span>以下为下一页内容</span></div>
+      <div className="eb-ai-text">{after}</div>
+    </>}
+  </>
+}
+
+export default function AiColumn({
+  state, bodyRef, page, total, percentage, bookPage, bookTotal, fontSize, lineHeight, textFontFamily, recipient, model, mode,
+  onConsent, onDecline, onOpenSettings, onRetry, onRegenerate,
+}: AiColumnProps) {
+  const label = statusLabel(state)
+  const hasText = state.units.some(unit => unit.translation) || Boolean(state.fallbackTranslation)
+  const bookInfo = bookTotal > 0 ? `全书第 ${bookPage} / ${bookTotal} 页` : '全书页计算中…'
+  const pageInfo = page > 0 ? `本章第 ${page}${total > 0 ? ` / ${total}` : ''} 页` : ''
+  const percentInfo = `已读 ${(Math.min(1, Math.max(0, percentage)) * 100).toFixed(2)}%`
+  const locationInfo = [pageInfo, percentInfo].filter(Boolean).join(' · ')
+  const actionable = state.status === 'done' || state.status === 'error'
+  const notes = state.units
+    .map((unit, index) => ({ note: unit.note, index: index + 1 }))
+    .filter(item => item.note)
+
+  let body: ReactNode
+  if (state.status === 'consent') {
+    body = <div className="eb-ai-notice">
+      <strong>开始前请确认</strong>
+      <p>开启后会翻译本页，并在阅读时提前翻译后面最多 5 页，可能消耗模型额度。每次发送书名、一页原文和前后各最多 400 字给 <b>{recipient || '翻译服务'}</b>。不会上传 EPUB 文件、作者信息、笔记或书签。</p>
+      <div className="eb-ai-notice-actions">
+        <button type="button" className="primary-button" onClick={onConsent}>同意并开始</button>
+        <button type="button" className="ghost-button" onClick={onDecline}>退出 AI</button>
+      </div>
+    </div>
+  } else if (state.status === 'loading-config') {
+    body = <p className="eb-ai-hint">正在读取 AI 配置…</p>
+  } else if (state.status === 'unconfigured') {
+    body = <div className="eb-ai-notice">
+      <strong>{state.error || 'AI 阅读暂不可用'}</strong>
+      {mode === 'local'
+        ? <p>请先在设置中填写翻译服务的 API Key 和模型。</p>
+        : <p>请确认服务端已配置 AI 服务后再试。</p>}
+      {mode === 'local' && <div className="eb-ai-notice-actions">
+        <button type="button" className="primary-button" onClick={onOpenSettings}>打开设置</button>
+      </div>}
+    </div>
+  } else if (state.status === 'unsupported') {
+    body = <p className="eb-ai-hint">本书排版暂不支持 AI 阅读。</p>
+  } else if (state.status === 'empty') {
+    body = <p className="eb-ai-hint">本页没有可翻译的文字。</p>
+  } else {
+    const pending = state.units.some(unit => unit.status === 'waiting' || unit.status === 'streaming')
+    const visibleUnits = state.units.filter(unit => unit.translation)
+    body = <>
+      {state.truncated && <p className="eb-ai-warn">本页较长，仅翻译了前半部分。</p>}
+      {state.notice && <p className="eb-ai-warn">{state.notice}</p>}
+      {state.error && <div className="eb-ai-error" role="alert">
+        <span>{state.error}</span>
+        {state.requestId && <small>请求 {state.requestId}</small>}
+        <button type="button" className="link-button" onClick={onRetry}>重试</button>
+      </div>}
+      {state.incomplete && !state.error && <p className="eb-ai-warn">译文可能不完整。</p>}
+      {visibleUnits.map(unit => <div key={unit.key} className="eb-ai-unit">
+        <UnitTags unit={unit} />
+        <UnitText translation={unit.translation} />
+      </div>)}
+      {state.fallbackTranslation && <div className="eb-ai-fallback">
+        <div className="eb-ai-text">{state.fallbackTranslation}</div>
+      </div>}
+      {(pending || (state.status === 'waiting' && !hasText) || (state.status === 'streaming' && !hasText)) &&
+        <p className="eb-ai-hint">正在翻译…</p>}
+      {(notes.length > 0 || state.fallbackNote) && <details className="eb-ai-notes">
+        <summary>难点短注</summary>
+        {notes.map(item => <div key={item.index} className="eb-ai-note-text">
+          {notes.length > 1 && <span className="eb-ai-note-label">第 {item.index} 段</span>}
+          {item.note}
+        </div>)}
+        {state.fallbackNote && <div className="eb-ai-note-text">{state.fallbackNote}</div>}
+      </details>}
+    </>
+  }
+
+  return <aside className="eb-ai" aria-label="AI 译文"
+    style={{
+      '--eb-ai-font-size': `${(16 * fontSize) / 100}px`,
+      '--eb-ai-line-height': String(lineHeight),
+      '--eb-ai-font-family': textFontFamily || 'inherit',
+    } as CSSProperties}>
+    <header className="eb-ai-head">
+      <div className="eb-ai-title">
+        <strong>AI 译文</strong>
+        <span title="全书页码按文字位置划分，字体变化不影响总数">{bookInfo}</span>
+        {locationInfo && <span>{locationInfo}</span>}
+      </div>
+      <div className="eb-ai-actions">
+        {label && <span className={`eb-ai-status is-${state.status}`}>{label}</span>}
+        <button type="button" className="eb-tool eb-ai-regen" disabled={!actionable}
+          onClick={onRegenerate} title="重新翻译本页">重新生成</button>
+      </div>
+    </header>
+    <div className="eb-ai-body" ref={bodyRef}>
+      <div className="eb-ai-content">{body}</div>
+    </div>
+    {hasText && <footer className="eb-ai-foot">AI 生成，仅供理解参考 · {model || '未配置模型'}</footer>}
+  </aside>
+}
