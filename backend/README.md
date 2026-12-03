@@ -35,4 +35,14 @@ backend/
 | `PORT` | `18080` |
 | `MYSQL_DSN` | `root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local` |
 | `MAX_UPLOAD_MB` | `10` |
+| `SILICONFLOW_API_KEY` | 空；未配置时 `POST /api/v1/ai/reading` 返回 `ai_disabled` |
+| `SILICONFLOW_BASE_URL` | `https://api.siliconflow.cn/v1` |
+| `SILICONFLOW_MODEL` | `Qwen/Qwen2.5-7B-Instruct` |
+| `AI_TIMEOUT_SECONDS` | `120` |
+
+AI 阅读接口（均需登录）：
+
+- `GET /api/v1/ai/config`：只返回启用状态、模型、提示词版本和接收域名，不返回 Key。
+- `POST /api/v1/ai/reading`：OpenAI 兼容 SSE 透传，请求体只含书名、当前页与前后各最多 400 字；服务端自行组装提示词，不接收客户端 system prompt。
+- 每用户 + IP 限速 60 次/分钟、同时 1 个请求；日志只记录 requestId、模型、耗时、状态，不记录正文、书名或 Key。
 

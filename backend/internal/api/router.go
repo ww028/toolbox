@@ -29,11 +29,12 @@ type Server struct {
 	images    store.ImageStore
 	svc       *service.Service
 	auth      *auth.Service
+	ai        *AIConfig
 	maxUpload int64
 	maxBody   int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
@@ -41,6 +42,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 		images:    images,
 		svc:       svc,
 		auth:      authSvc,
+		ai:        aiCfg,
 		maxUpload: maxUploadBytes,
 		maxBody:   defaultMaxRequestBytes,
 	}
@@ -59,6 +61,10 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /api/v1/image-tools/face-preview", s.requireAuth(s.facePreview))
 	mux.HandleFunc("POST /api/v1/image-tools/face-preview", s.requireAuth(s.facePreview))
+
+	// AI 阅读：requestId 在鉴权前生成，401/503 也能按同一 ID 排查
+	mux.HandleFunc("GET /api/v1/ai/config", withRequestID(s.aiAuth(s.aiConfig)))
+	mux.HandleFunc("POST /api/v1/ai/reading", withRequestID(s.aiAuth(s.aiReading)))
 
 	// 认证：均为同源 JSON 接口，未登录返回 401
 	mux.HandleFunc("POST /api/v1/auth/request", s.authRequest)

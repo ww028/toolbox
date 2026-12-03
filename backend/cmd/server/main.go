@@ -48,10 +48,12 @@ func main() {
 		log.Fatalf("初始化登录能力失败: %v", err)
 	}
 
+	aiCfg := api.NewAIConfigFromEnv()
+
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st),
+		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, aiCfg),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       60 * time.Second,
 		WriteTimeout:      60 * time.Second,

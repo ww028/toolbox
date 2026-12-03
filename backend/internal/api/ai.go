@@ -1,0 +1,443 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+//go:embed readingprompt/prompt.txt
+var aiPromptText string
+
+//go:embed readingprompt/version.txt
+var aiPromptVersionText string
+
+const (
+	aiMaxRequestBytes = 64 << 10
+	aiMaxUnitsChars   = 3000
+	aiMaxUnits        = 12
+	aiMaxContextRunes = 400
+	aiMaxTitleRunes   = 200
+	aiMaxTokens       = 4000
+	aiTemperature     = 0.3
+)
+
+type AIConfig struct {
+	APIKey        string
+	BaseURL       string
+	Model         string
+	PromptVersion string
+	RecipientHost string
+	ServiceID     string
+	Timeout       time.Duration
+	Enabled       bool
+	limiter       *aiLimiter
+}
+
+// NewAIConfigFromEnv 读取服务端 AI 配置；未配置 Key 时 Enabled=false，接口返回 ai_disabled。
+func NewAIConfigFromEnv() *AIConfig {
+	key := strings.TrimSpace(os.Getenv("SILICONFLOW_API_KEY"))
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("SILICONFLOW_BASE_URL")), "/")
+	if base == "" {
+		base = "https://api.siliconflow.cn/v1"
+	}
+	model := strings.TrimSpace(os.Getenv("SILICONFLOW_MODEL"))
+	if model == "" {
+		model = "Qwen/Qwen2.5-7B-Instruct"
+	}
+	timeout := 120
+	if value, err := strconv.Atoi(os.Getenv("AI_TIMEOUT_SECONDS")); err == nil && value > 0 {
+		timeout = value
+	}
+	host := ""
+	if parsed, err := url.Parse(base); err == nil {
+		host = parsed.Host
+	}
+	version := strings.TrimSpace(aiPromptVersionText)
+	if version == "" {
+		version = "unknown"
+	}
+	return &AIConfig{
+		APIKey:        key,
+		BaseURL:       base,
+		Model:         model,
+		PromptVersion: version,
+		RecipientHost: host,
+		ServiceID:     fmt.Sprintf("%s|%s|%s", host, model, version),
+		Timeout:       time.Duration(timeout) * time.Second,
+		Enabled:       key != "" && host != "",
+		// 当前页 + 后五页预译会在短时间产生多次请求，10 次/分钟会把预译打死；
+		// 60 次/分钟仍能挡住把代理当通用 LLM 刷的用法。
+		limiter: newAILimiter(60, time.Minute),
+	}
+}
+
+type aiUnit struct {
+	Index int    `json:"index"`
+	Text  string `json:"text"`
+}
+
+func buildAIUnitUserMessage(bookTitle, before string, units []aiUnit, pageEnd, after string) string {
+	var builder strings.Builder
+	builder.WriteString("【书名】")
+	builder.WriteString(bookTitle)
+	builder.WriteString("\n【上文】\n")
+	builder.WriteString(before)
+	builder.WriteString("\n【待译单元】\n")
+	for index, unit := range units {
+		if index > 0 {
+			builder.WriteString("\n\n")
+		}
+		builder.WriteString(fmt.Sprintf("【单元%d】\n%s", index+1, unit.Text))
+	}
+	builder.WriteString("\n【本页结束处】\n")
+	builder.WriteString(pageEnd)
+	builder.WriteString("\n【下文】\n")
+	builder.WriteString(after)
+	return builder.String()
+}
+
+func runeCount(value string) int {
+	return utf8.RuneCountInString(value)
+}
+
+func mapUpstreamError(status int) (string, string) {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return "ai_unauthorized", "AI 服务认证失败，请检查服务端配置"
+	case http.StatusTooManyRequests:
+		return "ai_rate_limited", "请求过于频繁，请稍后重试"
+	case http.StatusGatewayTimeout:
+		return "ai_timeout", "翻译超时"
+	default:
+		return "ai_upstream_error", "AI 服务暂时不可用"
+	}
+}
+
+type requestIDKey struct{}
+
+func newRequestID() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(buf)
+}
+
+func requestIDOf(r *http.Request) string {
+	value, _ := r.Context().Value(requestIDKey{}).(string)
+	return value
+}
+
+func withRequestID(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := newRequestID()
+		w.Header().Set("X-Request-Id", id)
+		next(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+	}
+}
+
+func writeAIError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"error": map[string]string{
+			"code":      code,
+			"message":   message,
+			"requestId": requestIDOf(r),
+		},
+	})
+}
+
+func remoteIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+type aiLimiter struct {
+	mu       sync.Mutex
+	capacity int
+	window   time.Duration
+	hits     map[string][]time.Time
+	active   map[string]int
+}
+
+func newAILimiter(capacity int, window time.Duration) *aiLimiter {
+	return &aiLimiter{
+		capacity: capacity,
+		window:   window,
+		hits:     make(map[string][]time.Time),
+		active:   make(map[string]int),
+	}
+}
+
+// acquire 同时限制每分钟次数与单用户并发；被拒绝时返回建议等待秒数。
+func (l *aiLimiter) acquire(key string) (func(), int, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	now := time.Now()
+	hits := l.hits[key]
+	kept := hits[:0]
+	for _, at := range hits {
+		if now.Sub(at) < l.window {
+			kept = append(kept, at)
+		}
+	}
+	if len(kept) >= l.capacity {
+		retry := int(l.window.Seconds()) - int(now.Sub(kept[0]).Seconds())
+		if retry < 1 {
+			retry = 1
+		}
+		l.hits[key] = kept
+		return nil, retry, false
+	}
+	if l.active[key] > 0 {
+		l.hits[key] = kept
+		return nil, 5, false
+	}
+	l.hits[key] = append(kept, now)
+	l.active[key]++
+	if len(l.hits) > 20000 {
+		for k, list := range l.hits {
+			if len(list) == 0 || now.Sub(list[len(list)-1]) >= l.window {
+				delete(l.hits, k)
+			}
+		}
+	}
+	return func() {
+		l.mu.Lock()
+		if l.active[key] > 0 {
+			l.active[key]--
+		}
+		if l.active[key] == 0 {
+			delete(l.active, key)
+		}
+		l.mu.Unlock()
+	}, 0, true
+}
+
+func (s *Server) aiAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.auth == nil {
+			writeAIError(w, r, http.StatusServiceUnavailable, "auth_disabled", "登录能力未启用，AI 阅读不可用")
+			return
+		}
+		user, ok := s.auth.UserFromRequest(r)
+		if !ok {
+			writeAIError(w, r, http.StatusUnauthorized, "unauthenticated", "请先登录")
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), userCtxKey{}, user)))
+	}
+}
+
+func (s *Server) aiConfig(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.ai == nil || !s.ai.Enabled {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":       false,
+			"promptVersion": strings.TrimSpace(aiPromptVersionText),
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"enabled":       true,
+		"model":         s.ai.Model,
+		"promptVersion": s.ai.PromptVersion,
+		"recipientHost": s.ai.RecipientHost,
+		"serviceId":     s.ai.ServiceID,
+	})
+}
+
+func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
+	status := http.StatusOK
+	defer func() {
+		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s",
+			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), s.aiModel())
+	}()
+
+	if s.ai == nil || !s.ai.Enabled {
+		status = http.StatusServiceUnavailable
+		writeAIError(w, r, status, "ai_disabled", "AI 阅读未配置")
+		return
+	}
+
+	user, _ := userOf(r)
+	release, retry, ok := s.ai.limiter.acquire(user.UID + "|" + remoteIP(r))
+	if !ok {
+		status = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		writeAIError(w, r, status, "ai_rate_limited", "请求过于频繁，请稍后重试")
+		return
+	}
+	defer release()
+
+	r.Body = http.MaxBytesReader(w, r.Body, aiMaxRequestBytes)
+	var body struct {
+		BookTitle string   `json:"bookTitle"`
+		Before    string   `json:"before"`
+		After     string   `json:"after"`
+		PageEnd   string   `json:"pageEnd"`
+		Units     []aiUnit `json:"units"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			status = http.StatusRequestEntityTooLarge
+			writeAIError(w, r, status, "payload_too_large", "请求内容超过上限")
+			return
+		}
+		status = http.StatusBadRequest
+		writeAIError(w, r, status, "invalid_argument", "请求体格式不正确")
+		return
+	}
+
+	bookTitle := strings.TrimSpace(body.BookTitle)
+	if bookTitle == "" || len(body.Units) == 0 {
+		status = http.StatusBadRequest
+		writeAIError(w, r, status, "invalid_argument", "书名和待译单元不能为空")
+		return
+	}
+	units := make([]aiUnit, 0, len(body.Units))
+	totalUnits := 0
+	for _, unit := range body.Units {
+		text := strings.TrimSpace(unit.Text)
+		if text == "" {
+			status = http.StatusBadRequest
+			writeAIError(w, r, status, "invalid_argument", "待译单元不能为空")
+			return
+		}
+		totalUnits += runeCount(text)
+		units = append(units, aiUnit{Text: text})
+	}
+	if len(units) > aiMaxUnits || totalUnits > aiMaxUnitsChars ||
+		runeCount(bookTitle) > aiMaxTitleRunes || runeCount(body.PageEnd) > 200 ||
+		runeCount(body.Before) > aiMaxContextRunes || runeCount(body.After) > aiMaxContextRunes {
+		status = http.StatusRequestEntityTooLarge
+		writeAIError(w, r, status, "payload_too_large", "请求内容超过上限")
+		return
+	}
+
+	payload, err := json.Marshal(map[string]any{
+		"model": s.ai.Model,
+		"messages": []map[string]string{
+			{"role": "system", "content": strings.TrimSpace(aiPromptText)},
+			{"role": "user", "content": buildAIUnitUserMessage(bookTitle, body.Before, units, body.PageEnd, body.After)},
+		},
+		"stream":      true,
+		"temperature": aiTemperature,
+		"max_tokens":  aiMaxTokens,
+	})
+	if err != nil {
+		status = http.StatusInternalServerError
+		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), s.ai.Timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.ai.BaseURL+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		status = http.StatusInternalServerError
+		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+s.ai.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream")
+
+	client := &http.Client{
+		// 不跟随重定向，避免实际接收方与配置接口披露的域名不一致
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
+		if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+			status = http.StatusGatewayTimeout
+			writeAIError(w, r, status, "ai_timeout", "翻译超时")
+			return
+		}
+		status = http.StatusBadGateway
+		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+		code, message := mapUpstreamError(resp.StatusCode)
+		status = http.StatusBadGateway
+		if code == "ai_rate_limited" {
+			status = http.StatusTooManyRequests
+			if value := resp.Header.Get("Retry-After"); value != "" {
+				w.Header().Set("Retry-After", value)
+			}
+		} else if code == "ai_timeout" {
+			status = http.StatusGatewayTimeout
+		}
+		writeAIError(w, r, status, code, message)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	status = http.StatusOK
+
+	// 只放宽 AI 路由的写期限，不改其它接口的 60s 默认值
+	if controller := http.NewResponseController(w); controller != nil {
+		_ = controller.SetWriteDeadline(time.Now().Add(s.ai.Timeout))
+	}
+
+	flusher, _ := w.(http.Flusher)
+	buf := make([]byte, 8<<10)
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return
+			}
+			if flusher != nil {
+				flusher.Flush()
+			}
+		}
+		if readErr != nil {
+			return
+		}
+	}
+}
+
+func (s *Server) aiModel() string {
+	if s.ai == nil {
+		return ""
+	}
+	return s.ai.Model
+}
