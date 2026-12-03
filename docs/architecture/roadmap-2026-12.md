@@ -23,7 +23,7 @@
 | 顺序 | 工具 | 路由 | 形态 | 状态 |
 |---|---|---|---|---|
 | 1 | 文本与编码工具箱 | `/tools/text-tools` | 双版 | 已完成 |
-| 2 | PDF 工具箱 | `/tools/pdf-tools` | 双版 | 待开始 |
+| 2 | PDF 工具箱 | `/tools/pdf-tools` | 双版 | 已完成 |
 | 3 | ZIP 工具 | `/tools/archive-tools` | 双版 | 待开始 |
 | 4 | Markdown 增强 | `/tools/markdown-reader` | 双版 | 待开始 |
 | 5 | 图片工具增强 | `/tools/image-tools` | 双版 | 待开始 |

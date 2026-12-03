@@ -27,6 +27,12 @@ export const TOOLS: ToolMeta[] = [
     status: 'ready',
   },
   {
+    slug: 'pdf-tools',
+    name: 'PDF 工具箱',
+    description: '合并、拆分、整理页面、图片转 PDF、PDF 转图片。',
+    status: 'ready',
+  },
+  {
     slug: 'image-tools',
     name: '图片处理',
     description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',
