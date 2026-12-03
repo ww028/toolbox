@@ -119,6 +119,22 @@ export async function bookFile(id: number): Promise<ArrayBuffer> {
   return buffer
 }
 
+/** 读取 EPUB 的 dc:language；旧书补齐分类时使用 */
+export async function detectBookLanguage(id: number): Promise<string> {
+  const buffer = await bookFile(id)
+  let book: ReturnType<typeof ePub> | undefined
+  try {
+    book = ePub(buffer)
+    await book.ready
+    const meta = await book.loaded.metadata
+    return (meta?.language || '').trim()
+  } catch {
+    return ''
+  } finally {
+    try { book?.destroy() } catch { /* already destroyed */ }
+  }
+}
+
 export async function updateBook(id: number, patch: Partial<Omit<Book, 'id'>>) {
   await transaction(await openDB(), ['books'], 'readwrite', async tx => {
     const store = tx.objectStore('books')

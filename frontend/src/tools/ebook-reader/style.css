@@ -99,10 +99,10 @@
   font-size: .62rem;
   letter-spacing: .12em;
 }
-.eb-card-info { display: grid; gap: 3px; }
-.eb-open { padding: 0; text-align: left; color: var(--color-text); }
+.eb-card-info { display: grid; gap: 3px; min-width: 0; }
+.eb-open { padding: 0; width: 100%; min-width: 0; text-align: left; color: var(--color-text); }
 .eb-open strong { display: block; font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eb-card-info small { color: var(--color-text-secondary); font-size: .75rem; }
+.eb-card-info small { color: var(--color-text-secondary); font-size: .75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eb-card-progress, .eb-progress { height: 4px; border-radius: 999px; background: var(--color-border-light); overflow: hidden; }
 .eb-card-progress > div, .eb-progress > div { height: 100%; background: var(--color-accent); }
 .eb-remove { position: absolute; top: 8px; right: 8px; padding: 3px 9px; border-radius: 999px; background: rgb(0 0 0 / 55%); color: #fff; font-size: 12px; opacity: 0; transition: opacity .15s ease; }
@@ -243,6 +243,10 @@
 /* 书架排序 */
 .eb-head-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .eb-sort { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); color: var(--color-text); font-size: var(--text-sm); }
+/* 书架分类：平铺筛选，数量一眼可见 */
+.eb-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 14px; }
+.eb-filter { padding: 5px 12px; border-radius: 999px; }
+.eb-filter-count { margin-left: 5px; font-size: .8em; opacity: .7; }
 
 @media (max-width: 760px) {
   .eb-reader { height: calc(100vh - 130px); }
