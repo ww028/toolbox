@@ -21,6 +21,12 @@ export const TOOLS: ToolMeta[] = [
     status: 'ready',
   },
   {
+    slug: 'text-tools',
+    name: '文本与编码',
+    description: 'JSON/YAML、文本对比、Base64/URL/JWT、Hash、时间戳、UUID 与正则测试。',
+    status: 'ready',
+  },
+  {
     slug: 'image-tools',
     name: '图片处理',
     description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',

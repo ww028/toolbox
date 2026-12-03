@@ -33,6 +33,10 @@ const routes = [
         path: 'tools/ebook-reader',
         lazy: () => import('@/tools/ebook-reader').then(module => ({ Component: module.default })),
       },
+      {
+        path: 'tools/text-tools',
+        lazy: () => import('@/tools/text-tools').then(module => ({ Component: module.default })),
+      },
       { path: 'tools/markdown-reader', element: <MarkdownReaderPage /> },
       {
         // 阅读页单独分包：react-markdown / katex / shiki 都不进列表页首屏
