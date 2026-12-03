@@ -33,6 +33,12 @@ export const TOOLS: ToolMeta[] = [
     status: 'ready',
   },
   {
+    slug: 'archive-tools',
+    name: 'ZIP 工具',
+    description: '在浏览器内打包文件或文件夹，解压 ZIP 并重新打包选中条目。',
+    status: 'ready',
+  },
+  {
     slug: 'image-tools',
     name: '图片处理',
     description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',

@@ -41,6 +41,10 @@ const routes = [
         path: 'tools/pdf-tools',
         lazy: () => import('@/tools/pdf-tools').then(module => ({ Component: module.default })),
       },
+      {
+        path: 'tools/archive-tools',
+        lazy: () => import('@/tools/archive-tools').then(module => ({ Component: module.default })),
+      },
       { path: 'tools/markdown-reader', element: <MarkdownReaderPage /> },
       {
         // 阅读页单独分包：react-markdown / katex / shiki 都不进列表页首屏

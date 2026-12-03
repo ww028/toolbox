@@ -1,0 +1,342 @@
+.zip-page {
+  max-width: 1100px;
+}
+
+.zip-layout {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.zip-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.zip-nav__item {
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.zip-nav__item:hover {
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.zip-nav__item.is-active {
+  background: var(--color-bg-subtle);
+  color: var(--color-text);
+  font-weight: 500;
+}
+
+.zip-content {
+  min-width: 0;
+}
+
+.zip-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
+}
+
+.zip-head {
+  margin-bottom: var(--space-4);
+}
+
+.zip-title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-lg);
+  line-height: 1.4;
+}
+
+.zip-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+}
+
+.zip-drop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-5);
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.zip-drop:hover,
+.zip-drop.is-dragging {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.zip-drop.is-disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.zip-drop__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.zip-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: var(--space-1);
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-accent);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.zip-drop__title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.zip-drop__hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
+.zip-drop__actions {
+  margin-top: var(--space-2);
+}
+
+.zip-notice {
+  margin: var(--space-3) 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.zip-notice.is-error {
+  color: var(--color-danger);
+}
+
+.zip-notice.is-ok {
+  color: var(--color-success);
+}
+
+.zip-hint {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-text-tertiary);
+}
+
+.zip-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+  flex-wrap: wrap;
+}
+
+.zip-options {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: 8px;
+  background: var(--color-bg-subtle);
+}
+
+.zip-option-label {
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.zip-pills {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+
+.zip-pill {
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.zip-pill:hover {
+  color: var(--color-text);
+}
+
+.zip-pill.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.zip-options .zip-hint {
+  margin: 0;
+}
+
+.zip-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+}
+
+.zip-toolbar .ghost-button {
+  padding: 4px 10px;
+  font-size: var(--text-xs);
+}
+
+.zip-toolbar .zip-hint {
+  margin: 0;
+}
+
+.zip-entry-list {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  overflow: hidden;
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.zip-entry-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.zip-entry-item + .zip-entry-item {
+  border-top: 1px solid var(--color-border-light);
+}
+
+.zip-entry-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--color-text);
+}
+
+.zip-entry-size {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.zip-entry-check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  cursor: pointer;
+}
+
+.zip-entry-check input {
+  flex: 0 0 auto;
+  accent-color: var(--color-accent);
+}
+
+.zip-entry-item .ghost-button {
+  padding: 3px 8px;
+  font-size: var(--text-xs);
+}
+
+.zip-entry-list--extract .zip-entry-item {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.zip-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.zip-actions .primary-button,
+.zip-actions .ghost-button {
+  padding: 6px 12px;
+}
+
+.zip-empty {
+  margin: var(--space-4) 0 0;
+  padding: 40px 0;
+  text-align: center;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 900px) {
+  .zip-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .zip-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .zip-nav__item {
+    white-space: nowrap;
+  }
+
+  .zip-entry-item,
+  .zip-entry-list--extract .zip-entry-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .zip-entry-size {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .zip-entry-item .ghost-button {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+}
