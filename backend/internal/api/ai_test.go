@@ -1,7 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -68,6 +71,7 @@ func TestNewAIConfigFromEnv(t *testing.T) {
 	t.Setenv("SILICONFLOW_API_KEY", "")
 	t.Setenv("SILICONFLOW_BASE_URL", "")
 	t.Setenv("SILICONFLOW_MODEL", "")
+	t.Setenv("SILICONFLOW_MODEL_TRANSLATE", "")
 	t.Setenv("AI_TIMEOUT_SECONDS", "")
 
 	cfg := NewAIConfigFromEnv()
@@ -90,10 +94,97 @@ func TestNewAIConfigFromEnv(t *testing.T) {
 	if !cfg.Enabled {
 		t.Fatal("config with key should be enabled")
 	}
-	if cfg.Model != "test-model" {
-		t.Fatalf("unexpected model: %s", cfg.Model)
+	wenyan, ok := cfg.profile(AIProfileWenyan)
+	if !ok || wenyan.Model != "test-model" {
+		t.Fatalf("unexpected wenyan profile: %+v", wenyan)
 	}
-	if cfg.PromptVersion == "" || cfg.ServiceID == "" {
-		t.Fatal("prompt version and service id must be set")
+	if wenyan.PromptVersion == "" || wenyan.ServiceID == "" || wenyan.Prompt == "" {
+		t.Fatal("wenyan prompt version, prompt and service id must be set")
+	}
+	translate, ok := cfg.profile(AIProfileTranslate)
+	if !ok {
+		t.Fatal("translate profile must exist")
+	}
+	// 未单独配置翻译模型时沿用文言模式模型，但提示词与版本必须不同
+	if translate.Model != "test-model" {
+		t.Fatalf("translate model should fall back to default, got %s", translate.Model)
+	}
+	if translate.PromptVersion == wenyan.PromptVersion || translate.ServiceID == wenyan.ServiceID {
+		t.Fatal("profiles must have isolated prompt version and service id")
+	}
+	if translate.Prompt == "" || translate.Prompt == wenyan.Prompt {
+		t.Fatal("translate profile must use its own prompt")
+	}
+
+	t.Setenv("SILICONFLOW_MODEL_TRANSLATE", "translate-model")
+	cfg = NewAIConfigFromEnv()
+	translate, _ = cfg.profile(AIProfileTranslate)
+	if translate.Model != "translate-model" {
+		t.Fatalf("unexpected translate model: %s", translate.Model)
+	}
+}
+
+func TestAIProfileSelection(t *testing.T) {
+	cfg := NewAIConfigFromEnv()
+	if _, ok := cfg.profile(""); !ok {
+		t.Fatal("empty profile should fall back to default")
+	}
+	profile, ok := cfg.profile(AIProfileWenyan)
+	if !ok || profile.Name != AIProfileWenyan {
+		t.Fatalf("unexpected default profile: %+v", profile)
+	}
+	if _, ok := cfg.profile("unknown"); ok {
+		t.Fatal("unknown profile must be rejected")
+	}
+	if _, ok := (*AIConfig)(nil).profile(AIProfileWenyan); ok {
+		t.Fatal("nil config must not resolve profile")
+	}
+}
+
+func TestAIConfigResponseExposesProfiles(t *testing.T) {
+	t.Setenv("SILICONFLOW_API_KEY", "test-key")
+	t.Setenv("SILICONFLOW_MODEL", "wenyan-model")
+	t.Setenv("SILICONFLOW_MODEL_TRANSLATE", "translate-model")
+	server := &Server{ai: NewAIConfigFromEnv()}
+
+	rec := httptest.NewRecorder()
+	server.aiConfig(rec, httptest.NewRequest(http.MethodGet, "/api/v1/ai/config", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected status: %d", rec.Code)
+	}
+	var body struct {
+		Enabled  bool `json:"enabled"`
+		Profiles map[string]struct {
+			Model         string `json:"model"`
+			PromptVersion string `json:"promptVersion"`
+			ServiceID     string `json:"serviceId"`
+		} `json:"profiles"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("invalid json: %v", err)
+	}
+	if !body.Enabled {
+		t.Fatal("config with key must be enabled")
+	}
+	wenyan, ok := body.Profiles[AIProfileWenyan]
+	if !ok || wenyan.Model != "wenyan-model" || wenyan.PromptVersion == "" || wenyan.ServiceID == "" {
+		t.Fatalf("unexpected wenyan profile: %+v", wenyan)
+	}
+	translate, ok := body.Profiles[AIProfileTranslate]
+	if !ok || translate.Model != "translate-model" || translate.ServiceID == wenyan.ServiceID {
+		t.Fatalf("unexpected translate profile: %+v", translate)
+	}
+}
+
+func TestAIReadingRejectsUnknownProfile(t *testing.T) {
+	t.Setenv("SILICONFLOW_API_KEY", "test-key")
+	server := &Server{ai: NewAIConfigFromEnv()}
+
+	body := `{"profile":"unknown","bookTitle":"T","units":[{"text":"Hello."}]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ai/reading", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	server.aiReading(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown profile should be rejected, got %d: %s", rec.Code, rec.Body.String())
 	}
 }

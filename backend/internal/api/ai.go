@@ -23,12 +23,22 @@ import (
 )
 
 //go:embed readingprompt/prompt.txt
-var aiPromptText string
+var aiPromptWenyan string
 
 //go:embed readingprompt/version.txt
-var aiPromptVersionText string
+var aiPromptWenyanVersion string
+
+//go:embed readingprompt/translate.txt
+var aiPromptTranslate string
+
+//go:embed readingprompt/translate.version.txt
+var aiPromptTranslateVersion string
 
 const (
+	AIProfileWenyan    = "wenyan"
+	AIProfileTranslate = "translate"
+	aiDefaultProfile   = AIProfileWenyan
+
 	aiMaxRequestBytes = 64 << 10
 	aiMaxUnitsChars   = 3000
 	aiMaxUnits        = 12
@@ -38,19 +48,36 @@ const (
 	aiTemperature     = 0.3
 )
 
+// aiPromptProfile 一种阅读模式对应的模型、提示词与版本；
+// serviceId 按模式区分，切换模式会让旧授权记录失效并重新告知。
+type aiPromptProfile struct {
+	Name          string
+	Model         string
+	Prompt        string
+	PromptVersion string
+	ServiceID     string
+}
+
 type AIConfig struct {
 	APIKey        string
 	BaseURL       string
-	Model         string
-	PromptVersion string
 	RecipientHost string
-	ServiceID     string
 	Timeout       time.Duration
 	Enabled       bool
+	Profiles      map[string]aiPromptProfile
 	limiter       *aiLimiter
 }
 
+func embeddedVersion(value, fallback string) string {
+	version := strings.TrimSpace(value)
+	if version == "" {
+		return fallback
+	}
+	return version
+}
+
 // NewAIConfigFromEnv 读取服务端 AI 配置；未配置 Key 时 Enabled=false，接口返回 ai_disabled。
+// 翻译模式可用 SILICONFLOW_MODEL_TRANSLATE 单独指定模型，未配置时沿用文言模式的模型。
 func NewAIConfigFromEnv() *AIConfig {
 	key := strings.TrimSpace(os.Getenv("SILICONFLOW_API_KEY"))
 	base := strings.TrimRight(strings.TrimSpace(os.Getenv("SILICONFLOW_BASE_URL")), "/")
@@ -61,6 +88,10 @@ func NewAIConfigFromEnv() *AIConfig {
 	if model == "" {
 		model = "Qwen/Qwen2.5-7B-Instruct"
 	}
+	translateModel := strings.TrimSpace(os.Getenv("SILICONFLOW_MODEL_TRANSLATE"))
+	if translateModel == "" {
+		translateModel = model
+	}
 	timeout := 120
 	if value, err := strconv.Atoi(os.Getenv("AI_TIMEOUT_SECONDS")); err == nil && value > 0 {
 		timeout = value
@@ -69,23 +100,47 @@ func NewAIConfigFromEnv() *AIConfig {
 	if parsed, err := url.Parse(base); err == nil {
 		host = parsed.Host
 	}
-	version := strings.TrimSpace(aiPromptVersionText)
-	if version == "" {
-		version = "unknown"
+	profiles := map[string]aiPromptProfile{
+		AIProfileWenyan: {
+			Name:          AIProfileWenyan,
+			Model:         model,
+			Prompt:        aiPromptWenyan,
+			PromptVersion: embeddedVersion(aiPromptWenyanVersion, "wenyan-unknown"),
+		},
+		AIProfileTranslate: {
+			Name:          AIProfileTranslate,
+			Model:         translateModel,
+			Prompt:        aiPromptTranslate,
+			PromptVersion: embeddedVersion(aiPromptTranslateVersion, "translate-unknown"),
+		},
+	}
+	for name, profile := range profiles {
+		profile.ServiceID = fmt.Sprintf("%s|%s|%s", host, profile.Model, profile.PromptVersion)
+		profiles[name] = profile
 	}
 	return &AIConfig{
 		APIKey:        key,
 		BaseURL:       base,
-		Model:         model,
-		PromptVersion: version,
 		RecipientHost: host,
-		ServiceID:     fmt.Sprintf("%s|%s|%s", host, model, version),
 		Timeout:       time.Duration(timeout) * time.Second,
 		Enabled:       key != "" && host != "",
+		Profiles:      profiles,
 		// 当前页 + 后五页预译会在短时间产生多次请求，10 次/分钟会把预译打死；
 		// 60 次/分钟仍能挡住把代理当通用 LLM 刷的用法。
 		limiter: newAILimiter(60, time.Minute),
 	}
+}
+
+// profile 返回指定模式；空名称回退到默认模式，未知模式返回 false。
+func (c *AIConfig) profile(name string) (aiPromptProfile, bool) {
+	if c == nil {
+		return aiPromptProfile{}, false
+	}
+	if name == "" {
+		name = aiDefaultProfile
+	}
+	profile, ok := c.Profiles[name]
+	return profile, ok
 }
 
 type aiUnit struct {
@@ -257,25 +312,36 @@ func (s *Server) aiConfig(w http.ResponseWriter, r *http.Request) {
 	if s.ai == nil || !s.ai.Enabled {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"enabled":       false,
-			"promptVersion": strings.TrimSpace(aiPromptVersionText),
+			"promptVersion": embeddedVersion(aiPromptWenyanVersion, "wenyan-unknown"),
 		})
 		return
 	}
+	profiles := make(map[string]any, len(s.ai.Profiles))
+	for name, profile := range s.ai.Profiles {
+		profiles[name] = map[string]any{
+			"model":         profile.Model,
+			"promptVersion": profile.PromptVersion,
+			"serviceId":     profile.ServiceID,
+		}
+	}
+	def := s.ai.Profiles[aiDefaultProfile]
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enabled":       true,
-		"model":         s.ai.Model,
-		"promptVersion": s.ai.PromptVersion,
+		"model":         def.Model,
+		"promptVersion": def.PromptVersion,
 		"recipientHost": s.ai.RecipientHost,
-		"serviceId":     s.ai.ServiceID,
+		"serviceId":     def.ServiceID,
+		"profiles":      profiles,
 	})
 }
 
 func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	status := http.StatusOK
+	modelForLog := ""
 	defer func() {
 		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s",
-			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), s.aiModel())
+			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog)
 	}()
 
 	if s.ai == nil || !s.ai.Enabled {
@@ -296,6 +362,7 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, aiMaxRequestBytes)
 	var body struct {
+		Profile   string   `json:"profile"`
 		BookTitle string   `json:"bookTitle"`
 		Before    string   `json:"before"`
 		After     string   `json:"after"`
@@ -313,6 +380,14 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 		writeAIError(w, r, status, "invalid_argument", "请求体格式不正确")
 		return
 	}
+
+	profile, ok := s.ai.profile(strings.TrimSpace(body.Profile))
+	if !ok {
+		status = http.StatusBadRequest
+		writeAIError(w, r, status, "invalid_argument", "不支持的 AI 阅读模式")
+		return
+	}
+	modelForLog = profile.Model
 
 	bookTitle := strings.TrimSpace(body.BookTitle)
 	if bookTitle == "" || len(body.Units) == 0 {
@@ -341,9 +416,9 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 	}
 
 	payload, err := json.Marshal(map[string]any{
-		"model": s.ai.Model,
+		"model": profile.Model,
 		"messages": []map[string]string{
-			{"role": "system", "content": strings.TrimSpace(aiPromptText)},
+			{"role": "system", "content": strings.TrimSpace(profile.Prompt)},
 			{"role": "user", "content": buildAIUnitUserMessage(bookTitle, body.Before, units, body.PageEnd, body.After)},
 		},
 		"stream":      true,
@@ -433,11 +508,4 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-}
-
-func (s *Server) aiModel() string {
-	if s.ai == nil {
-		return ""
-	}
-	return s.ai.Model
 }

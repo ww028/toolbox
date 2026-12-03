@@ -38,11 +38,12 @@ backend/
 | `SILICONFLOW_API_KEY` | 空；未配置时 `POST /api/v1/ai/reading` 返回 `ai_disabled` |
 | `SILICONFLOW_BASE_URL` | `https://api.siliconflow.cn/v1` |
 | `SILICONFLOW_MODEL` | `Qwen/Qwen2.5-7B-Instruct` |
+| `SILICONFLOW_MODEL_TRANSLATE` | 空；翻译模式专用模型，未配置时沿用 `SILICONFLOW_MODEL` |
 | `AI_TIMEOUT_SECONDS` | `120` |
 
 AI 阅读接口（均需登录）：
 
-- `GET /api/v1/ai/config`：只返回启用状态、模型、提示词版本和接收域名，不返回 Key。
-- `POST /api/v1/ai/reading`：OpenAI 兼容 SSE 透传，请求体只含书名、当前页与前后各最多 400 字；服务端自行组装提示词，不接收客户端 system prompt。
+- `GET /api/v1/ai/config`：只返回启用状态、各模式的模型、提示词版本、`serviceId` 和接收域名，不返回 Key。
+- `POST /api/v1/ai/reading`：OpenAI 兼容 SSE 透传，请求体含 `profile`（`wenyan` / `translate`，省略时默认 `wenyan`）、书名、当前页与前后各最多 400 字；服务端按模式选择提示词与模型，不接收客户端 system prompt。
 - 每用户 + IP 限速 60 次/分钟、同时 1 个请求；日志只记录 requestId、模型、耗时、状态，不记录正文、书名或 Key。
 
