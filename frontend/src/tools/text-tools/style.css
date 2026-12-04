@@ -1,5 +1,52 @@
 .tt-page {
-  max-width: 1180px;
+  max-width: none;
+  width: 100%;
+}
+
+/* 编辑类工具占满可视区域：页面、面板、双栏编辑器一起拉伸，避免下方大片留白 */
+.tt-page--fill {
+  height: calc(100vh - (var(--space-6) * 2));
+  display: flex;
+  flex-direction: column;
+}
+
+/* 页面已自行算好高度，收掉外层的大块底部留白，避免多出一段空滚动 */
+.app-main:has(.tt-page--fill) {
+  padding-bottom: var(--space-6);
+}
+
+.tt-page--fill .tt-layout {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+.tt-page--fill .tt-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tt-page--fill .tt-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tt-page--fill .tt-editor-grid {
+  flex: 1;
+  min-height: 0;
+}
+
+.tt-page--fill .tt-field {
+  min-height: 0;
+}
+
+.tt-page--fill .tt-textarea {
+  flex: 1;
+  min-height: 0;
+  resize: none;
 }
 
 .tt-layout {
@@ -558,6 +605,40 @@
 }
 
 @media (max-width: 900px) {
+  .tt-page--fill {
+    height: auto;
+    display: block;
+  }
+
+  .app-main:has(.tt-page--fill) {
+    padding-bottom: 32px;
+  }
+
+  .tt-page--fill .tt-layout {
+    display: grid;
+    flex: none;
+  }
+
+  .tt-page--fill .tt-content {
+    display: block;
+  }
+
+  .tt-page--fill .tt-panel {
+    display: block;
+    flex: none;
+  }
+
+  .tt-page--fill .tt-editor-grid {
+    display: grid;
+    flex: none;
+  }
+
+  .tt-page--fill .tt-textarea {
+    flex: none;
+    min-height: 160px;
+    resize: vertical;
+  }
+
   .tt-layout {
     grid-template-columns: 1fr;
   }

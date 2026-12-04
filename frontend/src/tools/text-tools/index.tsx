@@ -45,7 +45,7 @@ export default function TextToolsPage() {
   const active = (TABS.find((tab) => tab.id === requested)?.id ?? 'json') as TabId
 
   return (
-    <section className="page page--wide tt-page">
+    <section className={`page page--wide tt-page${active === 'json' ? ' tt-page--fill' : ''}`}>
       <header className="page-header">
         <div>
           <h1 className="page__title">文本与编码</h1>
