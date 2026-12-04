@@ -6,6 +6,10 @@
 
 **电子书阅读器**：导入 EPUB 后在浏览器内阅读，支持目录跳转、翻页/滚动、字号与主题、书签、选中文字三色标记与批注，阅读进度自动保存。开启「AI 阅读」后按页对照译文，并提前准备后面最多 5 页：文言书默认「文言助读」（白话译文与难点短注），外语书默认「外语翻译」（左侧原文、右侧简体中文），模式按书保存并可手动切换。服务器版走登录后的后端代理，纯前端版使用自备 Key。书籍只保存在当前浏览器，不上传服务器。详见[设计与支持范围](docs/design/ebook-reader.md)。
 
+**文件中转站（仅服务器版）**：登录后上传文件，生成 1 小时 / 1 天 / 7 天有效的公开链接与二维码；链接到期自动失效，支持复制、打开与删除。文件存磁盘、元数据存 MySQL，纯前端版显示「需要服务器版」。详见[技术方案](docs/architecture/file-transfer.md)。
+
+首页支持按名称/描述搜索与按「阅读、图片、文件、开发」分类筛选。
+
 完全开源（MIT），任何人都可以自行部署。
 
 ![阅读页](docs/assets/reader.png)
@@ -28,7 +32,7 @@
 |---|---|---|
 | 数据存放 | MySQL，多设备一致 | 浏览器 IndexedDB |
 | 登录 | 邮箱验证码 | 不需要 |
-| 共享只读链接 | 支持（下一步接入） | 不支持 |
+| 共享只读链接 | 支持（Markdown 只读分享、文件中转） | 不支持 |
 | 备份 | 备份数据库 | 导出 / 导入 JSON |
 | 产物 | Go 单文件 + `frontend/dist` | `frontend/dist-local` 纯静态 |
 
@@ -187,7 +191,7 @@ cd frontend && pnpm build   # 输出 frontend/dist
 
 ## 常见问题
 
-- **上传报 413**：超过 `MAX_UPLOAD_MB`，若走 Nginx 还要同步调大 `client_max_body_size`，两处一起改。
+- **上传报 413**：超过 `MAX_UPLOAD_MB`（文件中转站为 `TRANSFER_MAX_MB`），若走 Nginx 还要同步调大 `client_max_body_size`，两处一起改。
 - **页面能开但接口 404 / 请求失败**：后端端口（默认 `18080`）与 `vite.config.ts` 里的 proxy 不一致；默认没用 `8080` 是因为它常被别的服务占用。
 - **连不上 MySQL**：`localhost` 在部分系统会走 IPv6 导致 `connection refused`，把 DSN 里的主机写成 `127.0.0.1`。
 - **Nginx 返回 502**：后端没起来或端口不对，先 `curl http://127.0.0.1:18080/api/v1/files` 确认；systemd 跑的话看 `journalctl -u toolbox -f`。
@@ -201,7 +205,9 @@ cd frontend && pnpm build   # 输出 frontend/dist
 |---|---|---|
 | `PORT` | `18080` | 监听端口 |
 | `MYSQL_DSN` | `root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local` | 连接串 |
-| `MAX_UPLOAD_MB` | `10` | 单文件大小上限 |
+| `MAX_UPLOAD_MB` | `10` | Markdown / 图片等原图上传的单文件大小上限 |
+| `TRANSFER_MAX_MB` | `200` | 文件中转站单文件大小上限 |
+| `TRANSFER_DIR` | `./data/transfers` | 中转站文件落盘目录，部署时建议指向独立数据盘 |
 
 登录相关（服务器版必填前两项，否则文件接口会返回 503）：
 
@@ -263,6 +269,18 @@ cd frontend && pnpm build   # 输出 frontend/dist
 | GET | `/share/{token}` | 公开读取，**无需登录**；链接即凭证，不会出现在列表里 |
 
 拿到 `/s/{token}` 的人可以只读查看这份 Markdown，不能勾选、改名、下载或看到其他文件。
+
+文件中转站：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/transfers` | 登录；`multipart/form-data` 字段 `file` 与 `expiresIn`（`1h` / `1d` / `7d`） |
+| GET | `/transfers` | 登录；列出自己未过期的上传 |
+| DELETE | `/transfers/{id}` | 登录；删除记录与磁盘文件 |
+| GET | `/public/transfers/{token}` | 公开；文件名、大小、MIME、过期时间 |
+| GET | `/public/transfers/{token}/raw` | 公开；下载文件，链接即凭证 |
+
+公开页路径为 `/t/{token}`，无需登录，响应带 `X-Robots-Tag: noindex`。文件存 `TRANSFER_DIR` 磁盘目录，数据库只存元数据；过期记录会在上传/列表/公开访问时顺手清理，并每小时后台清理一次。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 

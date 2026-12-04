@@ -17,6 +17,14 @@ const routes = [
       })),
   },
   {
+    // 文件中转站公开下载页：链接即凭证
+    path: '/t/:token',
+    lazy: () =>
+      import('@/pages/TransferPage').then((module) => ({
+        Component: module.default,
+      })),
+  },
+  {
     path: '/',
     element: (
       <RequireAuth>
@@ -56,6 +64,10 @@ const routes = [
       {
         path: 'tools/archive-tools',
         lazy: () => import('@/tools/archive-tools').then(module => ({ Component: module.default })),
+      },
+      {
+        path: 'tools/file-transfer',
+        lazy: () => import('@/tools/file-transfer').then(module => ({ Component: module.default })),
       },
       { path: 'tools/markdown-reader', element: <MarkdownReaderPage /> },
       {

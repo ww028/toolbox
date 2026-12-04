@@ -43,6 +43,13 @@ func main() {
 	maxUploadBytes := int64(maxMB) << 20
 	svc := service.New(st, maxUploadBytes)
 
+	transferMB := 200
+	if v, err := strconv.Atoi(os.Getenv("TRANSFER_MAX_MB")); err == nil && v > 0 {
+		transferMB = v
+	}
+	transferDir := getenv("TRANSFER_DIR", "./data/transfers")
+	transferMaxBytes := int64(transferMB) << 20
+
 	authSvc, err := auth.NewFromEnv()
 	if err != nil {
 		log.Fatalf("初始化登录能力失败: %v", err)
@@ -53,11 +60,12 @@ func main() {
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, aiCfg),
+		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, aiCfg, st, transferDir, transferMaxBytes),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       90 * time.Second,
+		// 中转站默认允许 200 MB，慢速网络下 60 秒读不完请求体
+		ReadTimeout:  10 * time.Minute,
+		WriteTimeout: 10 * time.Minute,
+		IdleTimeout:  90 * time.Second,
 	}
 
 	go func() {

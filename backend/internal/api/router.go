@@ -26,25 +26,34 @@ const (
 )
 
 type Server struct {
-	images    store.ImageStore
-	svc       *service.Service
-	auth      *auth.Service
-	ai        *AIConfig
-	maxUpload int64
-	maxBody   int64
+	images      store.ImageStore
+	svc         *service.Service
+	auth        *auth.Service
+	ai          *AIConfig
+	transfers   store.TransferStore
+	transferDir string
+	transferMax int64
+	maxUpload   int64
+	maxBody     int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
+	if transferMax <= 0 {
+		transferMax = defaultTransferMaxBytes
+	}
 	s := &Server{
-		images:    images,
-		svc:       svc,
-		auth:      authSvc,
-		ai:        aiCfg,
-		maxUpload: maxUploadBytes,
-		maxBody:   defaultMaxRequestBytes,
+		images:      images,
+		svc:         svc,
+		auth:        authSvc,
+		ai:          aiCfg,
+		transfers:   transfers,
+		transferDir: transferDir,
+		transferMax: transferMax,
+		maxUpload:   maxUploadBytes,
+		maxBody:     defaultMaxRequestBytes,
 	}
 
 	mux := http.NewServeMux()
@@ -85,6 +94,16 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("DELETE /api/v1/files/{id}/share", s.requireAuth(s.revokeShare))
 	// 公开只读：链接本身是凭证，不走登录校验
 	mux.HandleFunc("GET /api/v1/share/{token}", s.getShared)
+
+	// 文件中转站：登录后管理自己的上传；公开下载只凭链接 token
+	mux.HandleFunc("POST /api/v1/transfers", s.requireAuth(s.createTransfer))
+	mux.HandleFunc("GET /api/v1/transfers", s.requireAuth(s.listTransfers))
+	mux.HandleFunc("DELETE /api/v1/transfers/{id}", s.requireAuth(s.deleteTransfer))
+	mux.HandleFunc("GET /api/v1/public/transfers/{token}", s.getTransferMeta)
+	mux.HandleFunc("GET /api/v1/public/transfers/{token}/raw", s.downloadTransfer)
+	if transfers != nil {
+		go s.cleanupTransfersLoop()
+	}
 	return mux
 }
 

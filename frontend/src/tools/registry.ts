@@ -1,4 +1,5 @@
 export type ToolStatus = 'planned' | 'building' | 'ready'
+export type ToolCategory = 'reading' | 'image' | 'file' | 'dev'
 
 export interface ToolMeta {
   /** URL 片段，同时是 src/tools 下的目录名 */
@@ -6,6 +7,16 @@ export interface ToolMeta {
   name: string
   description: string
   status: ToolStatus
+  category: ToolCategory
+  /** 只有服务器版可用（纯前端版显示「仅服务器版」徽标） */
+  requiresServer?: boolean
+}
+
+export const CATEGORY_LABEL: Record<ToolCategory, string> = {
+  reading: '阅读',
+  image: '图片',
+  file: '文件',
+  dev: '开发',
 }
 
 /**
@@ -19,53 +30,70 @@ export const TOOLS: ToolMeta[] = [
     name: 'Markdown 阅读器',
     description: '把 Markdown 渲染成接近飞书文档的阅读体验，支持目录、代码高亮、公式。',
     status: 'ready',
+    category: 'reading',
   },
   {
     slug: 'text-tools',
     name: '文本与编码',
     description: 'JSON/YAML、文本对比、Base64/URL/JWT、Hash、时间戳、UUID 与正则测试。',
     status: 'ready',
+    category: 'dev',
   },
   {
     slug: 'pdf-tools',
     name: 'PDF 工具箱',
     description: '合并、拆分、整理页面、图片转 PDF、PDF 转图片。',
     status: 'ready',
+    category: 'file',
   },
   {
     slug: 'archive-tools',
     name: 'ZIP 工具',
     description: '在浏览器内打包文件或文件夹，解压 ZIP 并重新打包选中条目。',
     status: 'ready',
+    category: 'file',
   },
   {
     slug: 'image-tools',
     name: '图片处理',
     description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',
     status: 'ready',
+    category: 'image',
   },
   {
     slug: 'image-compose',
     name: '拼图与切图',
     description: '多图拼长图、单图切九宫格，支持间距、背景色与 ZIP 下载。',
     status: 'ready',
+    category: 'image',
   },
   {
     slug: 'qr-tools',
     name: '二维码工具',
     description: '生成可下载的二维码，或上传图片识别二维码内容。',
     status: 'ready',
+    category: 'image',
   },
   {
     slug: 'sheet-tools',
     name: '表格工具',
     description: '打开 CSV、TSV 或 Excel，排序、搜索并导出 CSV / JSON。',
     status: 'ready',
+    category: 'file',
   },
   {
     slug: 'ebook-reader',
     name: '电子书阅读器',
     description: '打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。',
     status: 'ready',
+    category: 'reading',
+  },
+  {
+    slug: 'file-transfer',
+    name: '文件中转站',
+    description: '上传文件生成短期公开链接与二维码，到期自动失效。',
+    status: 'ready',
+    category: 'file',
+    requiresServer: true,
   },
 ]
