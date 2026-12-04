@@ -206,11 +206,59 @@ button {
 }
 
 /* ---------- 首页工具卡片 ---------- */
+.home-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.home-search {
+  flex: 1 1 240px;
+  width: auto;
+  max-width: 360px;
+}
+
+.home-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-filter {
+  padding: 6px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.home-filter:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.home-filter.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.home-count {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
 .tool-list {
   list-style: none;
   padding: 0;
   margin: var(--space-5) 0 0;
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: var(--space-3);
 }
 
@@ -246,7 +294,21 @@ button {
   margin-top: var(--space-3);
 }
 
+.tool-card__tag {
+  padding: 1px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
+.tool-card__tag--server {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+}
+
 .tool-card__status {
+  margin-left: auto;
   font-size: var(--text-xs);
   color: var(--color-text-tertiary);
 }
