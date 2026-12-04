@@ -130,21 +130,33 @@ export interface GridTile {
   height: number
 }
 
-export async function splitNineGrid(image: ComposeImage): Promise<GridTile[]> {
-  const columns = [0, 1, 2].map((column) => {
-    const start = Math.round(column * image.width / 3)
-    const end = column === 2 ? image.width : Math.round((column + 1) * image.width / 3)
+function divide(size: number, parts: number): Array<{ start: number; size: number }> {
+  return Array.from({ length: parts }, (_, index) => {
+    const start = Math.round(index * size / parts)
+    const end = index === parts - 1 ? size : Math.round((index + 1) * size / parts)
     return { start, size: end - start }
   })
-  const rows = [0, 1, 2].map((row) => {
-    const start = Math.round(row * image.height / 3)
-    const end = row === 2 ? image.height : Math.round((row + 1) * image.height / 3)
-    return { start, size: end - start }
-  })
+}
+
+/**
+ * 按行分布把一张图切成 2–9 张：每行高度等分，行内按该行张数等宽切分，
+ * 最后一行/列吸收余数像素。counts 与多图拼图的方案一致，例如 [3,2]。
+ */
+export async function splitGrid(image: ComposeImage, counts: number[]): Promise<GridTile[]> {
+  if (counts.length === 0 || counts.some((count) => count <= 0 || !Number.isInteger(count))) {
+    throw new Error('切图方案不正确')
+  }
+  const total = counts.reduce((sum, count) => sum + count, 0)
+  if (total < 2 || total > 9) throw new Error('切图份数需要在 2–9 张之间')
+
+  const rows = divide(image.height, counts.length)
+  if (rows.some((row) => row.size < 1)) throw new Error('图片高度过小，无法切分')
 
   const tiles: GridTile[] = []
-  for (let row = 0; row < 3; row += 1) {
-    for (let column = 0; column < 3; column += 1) {
+  for (let row = 0; row < counts.length; row += 1) {
+    const columns = divide(image.width, counts[row])
+    if (columns.some((column) => column.size < 1)) throw new Error('图片宽度过小，无法切分')
+    for (let column = 0; column < counts[row]; column += 1) {
       const { start: sx, size: sw } = columns[column]
       const { start: sy, size: sh } = rows[row]
       const canvas = document.createElement('canvas')

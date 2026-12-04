@@ -340,6 +340,26 @@
   height: auto;
 }
 
+.ic-grid-lines {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.ic-grid-lines__row {
+  position: relative;
+  flex: 1;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.15);
+}
+
+.ic-grid-lines__row:last-child {
+  border-bottom: none;
+  box-shadow: none;
+}
+
 .ic-grid-line {
   position: absolute;
   background: rgba(255, 255, 255, 0.85);
@@ -347,25 +367,15 @@
   pointer-events: none;
 }
 
-.ic-grid-line--v1,
-.ic-grid-line--v2 {
+.ic-grid-line--v {
   top: 0;
   bottom: 0;
   width: 1px;
 }
 
-.ic-grid-line--v1 { left: 33.333%; }
-.ic-grid-line--v2 { left: 66.666%; }
-
-.ic-grid-line--h1,
-.ic-grid-line--h2 {
-  left: 0;
-  right: 0;
-  height: 1px;
+.ic-grid-pieces {
+  margin-top: var(--space-4);
 }
-
-.ic-grid-line--h1 { top: 33.333%; }
-.ic-grid-line--h2 { top: 66.666%; }
 
 /* ---------- 多图拼图 ---------- */
 .ic-layout-section {

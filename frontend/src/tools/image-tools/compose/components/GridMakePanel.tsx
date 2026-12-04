@@ -3,6 +3,7 @@ import { downloadBlob } from '@/lib/download'
 import { composeCollage, loadComposeImage, type ComposeImage } from '../utils'
 import { layoutsFor } from '../layouts'
 import ImagePick from './ImagePick'
+import LayoutPicker from './LayoutPicker'
 
 const GAPS = [0, 8, 16, 24]
 const SIZES = [512, 1024, 1536]
@@ -250,31 +251,12 @@ export default function GridMakePanel() {
           )}
 
           {layouts.length > 0 && layout && (
-            <div className="ic-layout-section">
-              <span className="ic-option-label">拼接方案</span>
-              <div className="ic-layouts" role="group" aria-label="拼接方案">
-                {layouts.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    className={`ic-layout${layout.id === option.id ? ' is-active' : ''}`}
-                    aria-pressed={layout.id === option.id}
-                    disabled={busy}
-                    onClick={() => { setLayoutId(option.id); resetResult() }}
-                  >
-                    <span className="ic-layout__preview" aria-hidden>
-                      {option.counts.map((count, row) => (
-                        <span key={row} className="ic-layout__row">
-                          {Array.from({ length: count }, (_, column) => <i key={column} />)}
-                        </span>
-                      ))}
-                    </span>
-                    <span className="ic-layout__name">{option.name}</span>
-                    <span className="ic-layout__count">{option.counts.join(' + ')}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <LayoutPicker
+              layouts={layouts}
+              value={layout.id}
+              disabled={busy}
+              onChange={(id) => { setLayoutId(id); resetResult() }}
+            />
           )}
 
           <div className="ic-options">

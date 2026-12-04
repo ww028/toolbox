@@ -56,7 +56,7 @@ export const TOOLS: ToolMeta[] = [
   {
     slug: 'image-tools',
     name: '图片处理',
-    description: '压缩、调尺寸、转格式，多图拼长图、九宫格切图与 2–9 张多图拼图。',
+    description: '压缩、调尺寸、转格式，多图拼长图、宫格切图与 2–9 张多图拼图。',
     status: 'ready',
     category: 'image',
   },
