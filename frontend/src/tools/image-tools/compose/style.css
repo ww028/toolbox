@@ -156,6 +156,12 @@
   color: var(--color-text-secondary);
 }
 
+.ic-summary__hint {
+  margin-left: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
 .ic-list {
   list-style: none;
   margin: var(--space-3) 0 0;
@@ -467,6 +473,19 @@
 
 .ic-make-cell.has-image {
   border-style: solid;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.ic-make-cell.is-dragging {
+  cursor: grabbing;
+  opacity: 0.45;
+}
+
+.ic-make-cell.is-drop-target {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
 }
 
 .ic-make-cell img {

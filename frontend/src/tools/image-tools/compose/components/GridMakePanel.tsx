@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { downloadBlob } from '@/lib/download'
 import { composeCollage, loadComposeImage, type ComposeImage } from '../utils'
 import { layoutsFor } from '../layouts'
@@ -23,6 +23,10 @@ export default function GridMakePanel() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [result, setResult] = useState<{ url: string; width: number; height: number; size: number; blob: Blob } | null>(null)
+  const [draggingId, setDraggingId] = useState('')
+  const [overId, setOverId] = useState('')
+  const dragRef = useRef<{ id: string; x: number; y: number; pointerId: number; moved: boolean } | null>(null)
+  const overRef = useRef('')
   const urlsRef = useRef<string[]>([])
   const resultRef = useRef('')
 
@@ -94,6 +98,56 @@ export default function GridMakePanel() {
     resetResult()
   }
 
+  const reorder = (fromId: string, toId: string) => {
+    const from = items.findIndex((item) => item.id === fromId)
+    const to = items.findIndex((item) => item.id === toId)
+    if (from < 0 || to < 0 || from === to) return
+    setItems((current) => {
+      const next = [...current]
+      const [moved] = next.splice(from, 1)
+      next.splice(to, 0, moved)
+      return next
+    })
+    resetResult()
+  }
+
+  const dragStart = (event: ReactPointerEvent<HTMLDivElement>, item: ComposeImage) => {
+    if (busy || (event.pointerType === 'mouse' && event.button !== 0)) return
+    dragRef.current = { id: item.id, x: event.clientX, y: event.clientY, pointerId: event.pointerId, moved: false }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const dragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = dragRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+    if (!session.moved) {
+      if (Math.hypot(event.clientX - session.x, event.clientY - session.y) < 6) return
+      session.moved = true
+      setDraggingId(session.id)
+    }
+    const target = document.elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('[data-image-id]')?.dataset.imageId ?? ''
+    const next = target && target !== session.id ? target : ''
+    if (next !== overRef.current) {
+      overRef.current = next
+      setOverId(next)
+    }
+  }
+
+  const dragEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const session = dragRef.current
+    if (!session || session.pointerId !== event.pointerId) return
+    dragRef.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    const target = overRef.current
+    overRef.current = ''
+    setDraggingId('')
+    setOverId('')
+    if (session.moved && target) reorder(session.id, target)
+  }
+
   const generate = async () => {
     if (!layout) return
     setBusy(true)
@@ -147,7 +201,10 @@ export default function GridMakePanel() {
 
       {items.length > 0 && (
         <>
-          <div className="ic-summary">已选择 {items.length} / 9 张</div>
+          <div className="ic-summary">
+            已选择 {items.length} / 9 张
+            {items.length > 1 && <span className="ic-summary__hint">拖动图片可调整顺序</span>}
+          </div>
           <div className="ic-make-grid" aria-label="按当前拼接方案预览已选图片">
             {(layout ? layout.counts : [items.length]).map((count, row) => {
               const start = (layout ? layout.counts : [items.length])
@@ -161,16 +218,22 @@ export default function GridMakePanel() {
                   {items.slice(start, start + count).map((item, column) => (
                     <div
                       key={item.id}
-                      className="ic-make-cell has-image"
+                      className={`ic-make-cell has-image${draggingId === item.id ? ' is-dragging' : ''}${overId === item.id ? ' is-drop-target' : ''}`}
                       style={{ aspectRatio: rowWidth / count }}
+                      data-image-id={item.id}
+                      onPointerDown={(event) => dragStart(event, item)}
+                      onPointerMove={dragMove}
+                      onPointerUp={dragEnd}
+                      onPointerCancel={dragEnd}
                     >
-                      <img src={item.url} alt={item.file.name} />
+                      <img src={item.url} alt={item.file.name} draggable={false} />
                       <span className="ic-make-cell__no">{start + column + 1}</span>
                       <button
                         type="button"
                         className="ic-make-cell__remove"
                         aria-label={`移除第 ${start + column + 1} 格`}
                         disabled={busy}
+                        onPointerDown={(event) => event.stopPropagation()}
                         onClick={() => remove(item.id)}
                       >
                         ×
