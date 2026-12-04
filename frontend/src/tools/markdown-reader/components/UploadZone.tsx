@@ -54,7 +54,7 @@ export function UploadZone({ onFiles, busy = false }: Props) {
         type="file"
         accept={ACCEPT}
         multiple
-        hidden
+        className="upload-zone__input"
         onChange={(event) => pick(event.target.files)}
       />
       <div className="upload-zone__icon">↑</div>

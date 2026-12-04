@@ -1,5 +1,5 @@
 import type { CSSProperties, KeyboardEvent } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import { repo } from '@/lib/repo'
@@ -11,6 +11,7 @@ import { extractToc } from '@/lib/md/toc'
 import { MarkdownView } from './components/MarkdownView'
 import { ReaderToolbar } from './components/ReaderToolbar'
 import { TocPanel } from './components/TocPanel'
+import { DiffDialog } from './components/DiffDialog'
 
 export default function ReaderPage() {
   const { id } = useParams<{ id: string }>()
@@ -32,6 +33,10 @@ export default function ReaderPage() {
   const [saveHint, setSaveHint] = useState('')
   const [conflict, setConflict] = useState(false)
   const [previewVisible, setPreviewVisible] = useState(true)
+  const [exporting, setExporting] = useState(false)
+  const [diffSource, setDiffSource] = useState<{ name: string; content: string } | null>(null)
+  const [diffOpen, setDiffOpen] = useState(false)
+  const diffInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     applyTheme(theme)
@@ -70,6 +75,59 @@ export default function ReaderPage() {
     () => (doc ? extractTitle(shownContent, doc.filename) : ''),
     [shownContent, doc],
   )
+
+  const handleExportHtml = async () => {
+    if (!doc) return
+    setExporting(true)
+    setSaveError('')
+    setSaveHint('')
+    try {
+      const { exportStandaloneHtml } = await import('./export')
+      await exportStandaloneHtml({
+        content: shownContent,
+        filename: doc.filename,
+        title: previewTitle,
+      })
+      setSaveHint('已导出单文件 HTML')
+    } catch {
+      setSaveError('导出失败，请重试')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const handlePrint = async () => {
+    if (!doc) return
+    setExporting(true)
+    setSaveError('')
+    try {
+      const { printStandaloneHtml } = await import('./export')
+      await printStandaloneHtml({
+        content: shownContent,
+        filename: doc.filename,
+        title: previewTitle,
+      })
+    } catch {
+      setSaveError('打印准备失败，请改用导出 HTML')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const handleDiffFile = async (file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      setSaveError('对比文件超过 5 MB')
+      return
+    }
+    try {
+      const text = await file.text()
+      setDiffSource({ name: file.name, content: text })
+      setDiffOpen(true)
+      setSaveError('')
+    } catch {
+      setSaveError('读取对比文件失败')
+    }
+  }
 
   useEffect(() => {
     if (!dirty) return
@@ -223,6 +281,17 @@ export default function ReaderPage() {
 
   return (
     <div className="reader">
+      <input
+        ref={diffInputRef}
+        type="file"
+        accept=".md,.markdown,.mdown,.txt,text/markdown,text/plain"
+        className="md-diff-input"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void handleDiffFile(file)
+        }}
+      />
       <ReaderToolbar
         fileName={doc.filename}
         editing={editing}
@@ -234,6 +303,10 @@ export default function ReaderPage() {
         previewVisible={previewVisible}
         onTogglePreview={() => setPreviewVisible((current) => !current)}
         onDownload={() => void repo.downloadFile(doc.id, doc.filename)}
+        onCompare={() => diffInputRef.current?.click()}
+        onExportHtml={() => void handleExportHtml()}
+        onPrint={() => void handlePrint()}
+        exporting={exporting}
         theme={theme}
         fontSize={fontSize}
         width={width}
@@ -311,6 +384,15 @@ export default function ReaderPage() {
           </article>
         )}
       </div>
+
+      <DiffDialog
+        open={diffOpen}
+        leftLabel="当前文档"
+        rightLabel={diffSource?.name ?? '本地文件'}
+        left={shownContent}
+        right={diffSource?.content ?? ''}
+        onClose={() => setDiffOpen(false)}
+      />
     </div>
   )
 }

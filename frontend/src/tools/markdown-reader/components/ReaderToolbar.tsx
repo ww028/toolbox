@@ -11,6 +11,10 @@ interface Props {
   previewVisible: boolean
   onTogglePreview: () => void
   onDownload: () => void
+  onCompare: () => void
+  onExportHtml: () => void
+  onPrint: () => void
+  exporting: boolean
   theme: ThemeMode
   fontSize: number
   width: number
@@ -36,6 +40,10 @@ export function ReaderToolbar({
   previewVisible,
   onTogglePreview,
   onDownload,
+  onCompare,
+  onExportHtml,
+  onPrint,
+  exporting,
   theme,
   fontSize,
   width,
@@ -93,6 +101,23 @@ export function ReaderToolbar({
             onClick={() => onWidthChange(Math.min(WIDTH_MAX, width + 80))}
           >
             宽
+          </button>
+        </div>
+
+        <div className="toolbar-group">
+          <button type="button" className="toolbar-button" onClick={onCompare}>
+            对比
+          </button>
+          <button
+            type="button"
+            className="toolbar-button"
+            onClick={onExportHtml}
+            disabled={exporting}
+          >
+            {exporting ? '导出中…' : '导出 HTML'}
+          </button>
+          <button type="button" className="toolbar-button" onClick={onPrint} disabled={exporting}>
+            打印
           </button>
         </div>
 
