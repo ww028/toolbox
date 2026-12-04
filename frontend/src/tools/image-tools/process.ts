@@ -25,7 +25,7 @@ function workerEncode(file: Blob, opts: Options, signal: AbortSignal): Promise<B
 
 export async function processImage(source: Source, opts: Options, signal: AbortSignal) {
   checkPixels(opts, source)
-  const unchanged = !opts.crop && !opts.rotate && !opts.flipX && !opts.flipY && opts.format === source.format && opts.width === source.width && opts.height === source.height
+  const unchanged = !opts.crop && !opts.rotate && !opts.flipX && !opts.flipY && !opts.watermark && opts.format === source.format && opts.width === source.width && opts.height === source.height
   if (unchanged && (opts.mode === 'none' || (opts.mode === 'target' && source.file.size <= opts.target))) {
     return { blob: source.file.slice(0, source.file.size, formats[source.format].mime), original: true }
   }

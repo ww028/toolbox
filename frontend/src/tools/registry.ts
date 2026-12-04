@@ -45,6 +45,12 @@ export const TOOLS: ToolMeta[] = [
     status: 'ready',
   },
   {
+    slug: 'image-compose',
+    name: '拼图与切图',
+    description: '多图拼长图、单图切九宫格，支持间距、背景色与 ZIP 下载。',
+    status: 'ready',
+  },
+  {
     slug: 'ebook-reader',
     name: '电子书阅读器',
     description: '打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。',

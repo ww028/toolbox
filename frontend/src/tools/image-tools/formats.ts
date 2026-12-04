@@ -9,6 +9,16 @@ export interface Size { width: number; height: number }
 export interface Source extends Size { file: File; format: Format; url: string }
 /** 归一化裁剪区域，坐标和宽高都相对原图（0-1） */
 export interface Crop { x: number; y: number; width: number; height: number }
+export type WatermarkPosition = 'tl' | 'tc' | 'tr' | 'ml' | 'mc' | 'mr' | 'bl' | 'bc' | 'br' | 'tile'
+export interface Watermark {
+  text: string
+  /** 0–1 */
+  opacity: number
+  /** 占输出短边的百分比，2–12 */
+  size: number
+  color: string
+  position: WatermarkPosition
+}
 export interface Options extends Size {
   format: Format
   mode: 'none' | 'quality' | 'target'
@@ -21,6 +31,7 @@ export interface Options extends Size {
   flipY?: boolean
   /** 指定后只绘制该区域，再缩放到输出尺寸，不拉伸整图；坐标基于旋转/镜像后的图像 */
   crop?: Crop
+  watermark?: Watermark
 }
 export const animationError = '暂不支持动画，请选择静态 JPEG、PNG 或 WebP。'
 const corrupt = () => new Error('图片数据不完整或已损坏。')

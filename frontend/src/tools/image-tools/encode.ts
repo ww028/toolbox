@@ -26,6 +26,50 @@ export function draw(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingCon
   ctx.rotate(rotate * Math.PI / 180)
   ctx.drawImage(image, -size.width / 2, -size.height / 2, size.width, size.height)
   ctx.restore()
+  drawWatermark(ctx, opts)
+}
+
+/** 水印用输出画布坐标绘制，避免被旋转、镜像和裁剪变换影响。 */
+function drawWatermark(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, opts: Options) {
+  const wm = opts.watermark
+  if (!wm || !wm.text.trim()) return
+
+  const fontSize = Math.max(10, Math.round(Math.min(opts.width, opts.height) * wm.size / 100))
+  const pad = Math.round(Math.min(opts.width, opts.height) * .04)
+  ctx.save()
+  ctx.globalAlpha = wm.opacity
+  ctx.fillStyle = wm.color
+  ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif`
+
+  if (wm.position === 'tile') {
+    ctx.translate(opts.width / 2, opts.height / 2)
+    ctx.rotate(-Math.PI / 9)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const stepX = ctx.measureText(wm.text).width + fontSize * 4
+    const stepY = fontSize * 5
+    for (let y = -opts.height; y <= opts.height; y += stepY) {
+      for (let x = -opts.width; x <= opts.width; x += stepX) ctx.fillText(wm.text, x, y)
+    }
+  } else {
+    const positions = {
+      tl: [pad, pad, 'left', 'top'],
+      tc: [opts.width / 2, pad, 'center', 'top'],
+      tr: [opts.width - pad, pad, 'right', 'top'],
+      ml: [pad, opts.height / 2, 'left', 'middle'],
+      mc: [opts.width / 2, opts.height / 2, 'center', 'middle'],
+      mr: [opts.width - pad, opts.height / 2, 'right', 'middle'],
+      bl: [pad, opts.height - pad, 'left', 'bottom'],
+      bc: [opts.width / 2, opts.height - pad, 'center', 'bottom'],
+      br: [opts.width - pad, opts.height - pad, 'right', 'bottom'],
+    } as const
+    const [x, y, align, baseline] = positions[wm.position]
+    ctx.textAlign = align
+    ctx.textBaseline = baseline
+    ctx.fillText(wm.text, x, y)
+  }
+
+  ctx.restore()
 }
 
 export async function encode(opts: Options, write: (q: number) => Promise<Blob>, signal?: AbortSignal) {

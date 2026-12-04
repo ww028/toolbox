@@ -108,3 +108,14 @@
   .it-controls { height: 46vh; min-height: 300px; overflow-y: auto; }
   .it-gallery { columns: 2 140px; }
 }
+
+/* ---------- 图片信息与隐私 ---------- */
+.it-meta { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--color-border-light); }
+.it-meta summary { cursor: pointer; font-weight: 600; }
+.it-meta-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.it-meta-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 16px; margin: 12px 0 0; }
+.it-meta-list > div { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--color-border-light); border-radius: 6px; background: var(--color-bg-subtle); }
+.it-meta-list dt { font-size: 11px; color: var(--color-text-tertiary); }
+.it-meta-list dd { margin: 0; font-size: 13px; word-break: break-all; }
+.it-meta-warning { color: var(--color-danger); font-size: 13px; }
+.it-meta-notice { color: var(--color-success); font-size: 13px; }

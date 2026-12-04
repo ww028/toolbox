@@ -5,7 +5,9 @@ import { processImage, supportsWebp } from './process'
 import { cropFor, defaults, displaySize, options, OutputSettings, type Settings } from './settings'
 import './style.css'
 import { isLocalMode } from '@/lib/repo'
+import { safeFilename } from '@/lib/download'
 import FaceTrial from './FaceTrial'
+import MetadataPanel from './MetadataPanel'
 import { library, type Entry, type Version } from './library'
 
 const bytes = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${+(n / 1000).toFixed(2)} KB` : `${+(n / 1e6).toFixed(2)} MB`
@@ -327,6 +329,11 @@ function Editor({ source, webp, entry, onSaved }: { source: Source; webp: boolea
           : <button className="ghost-button" disabled>下载结果</button>}
       </section>
     </div>
+    <MetadataPanel
+      source={source}
+      entry={entry}
+      onVersion={version => setVersions(prev => [version, ...prev])}
+    />
     {entry && <section className="it-history">
       <div className="it-bar"><strong>生成历史</strong>
         <span>{versions.length ? `${versions.length} 个版本 · 最多保留 50 个` : '每次生成结果后自动保存到这里'}</span></div>
@@ -425,6 +432,7 @@ export default function ImageTools() {
   const [exportFormat, setExportFormat] = useState<'source' | Format>('source')
   const [exportEdge, setExportEdge] = useState('')
   const [exportQuality, setExportQuality] = useState(80)
+  const [exportNamePattern, setExportNamePattern] = useState('')
   const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(false)
   const [progress, setProgress] = useState('')
@@ -560,9 +568,16 @@ export default function ImageTools() {
             }, new AbortController().signal)
             const ext = formats[format].ext
             const base = source.file.name.replace(/\.[^.]+$/, '') || 'image'
-            const name = scale === 1 && format === source.format
-              ? source.file.name
-              : `${base}-${width}x${height}.${ext}`
+            const pattern = exportNamePattern.trim()
+            const index = String(i + 1).padStart(3, '0')
+            const renamed = pattern
+              ? safeFilename(pattern.replace(/\{name\}/g, base).replace(/\{index\}/g, index))
+              : ''
+            const name = renamed
+              ? `${renamed}.${ext}`
+              : scale === 1 && format === source.format
+                ? source.file.name
+                : `${base}-${width}x${height}.${ext}`
             files[uniqueName(name, files)] = new Uint8Array(await blob.arrayBuffer())
           } finally {
             URL.revokeObjectURL(source.url)
@@ -665,6 +680,9 @@ export default function ImageTools() {
       </select></label>
       <label>最大长边<input type="number" min="1" placeholder="原尺寸" value={exportEdge} onChange={e => setExportEdge(e.target.value)} /></label>
       <label>质量<input type="number" min="1" max="100" value={exportQuality} onChange={e => setExportQuality(Number(e.target.value))} /></label>
+      <label title="可用 {name} 与 {index}，扩展名自动保留">命名模板
+        <input value={exportNamePattern} placeholder="{name}-{index}" onChange={e => setExportNamePattern(e.target.value)} />
+      </label>
       <button type="button" className="primary-button" disabled={exporting} onClick={() => void exportSelected()}>
         {exporting ? (progress || '导出中…') : '导出 ZIP'}
       </button>

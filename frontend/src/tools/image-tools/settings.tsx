@@ -1,4 +1,4 @@
-import { formats, formatKeys, type Crop, type Format, type Options, type Size, type Source } from './formats'
+import { formats, formatKeys, type Crop, type Format, type Options, type Size, type Source, type Watermark, type WatermarkPosition } from './formats'
 
 const DEFAULT_QUALITY = 80
 
@@ -24,11 +24,22 @@ export interface Settings {
   flipY: boolean
   /** 手动拖动过的裁剪区域；为空时按目标比例居中取最大可用区域 */
   crop: Crop | null
+  watermark: Watermark | null
 }
 export function defaults(s: Source): Settings {
   return { format: 'source', custom: false, locked: true, width: String(s.width), height: String(s.height),
     mode: 'none', quality: DEFAULT_QUALITY, kb: '500', background: '#ffffff',
-    rotate: 0, flipX: false, flipY: false, crop: null }
+    rotate: 0, flipX: false, flipY: false, crop: null, watermark: null }
+}
+
+const POSITIONS: Array<[WatermarkPosition, string]> = [
+  ['tl', '左上'], ['tc', '上中'], ['tr', '右上'],
+  ['ml', '左中'], ['mc', '居中'], ['mr', '右中'],
+  ['bl', '左下'], ['bc', '下中'], ['br', '右下'], ['tile', '平铺'],
+]
+
+export const defaultWatermark: Watermark = {
+  text: '仅供内部使用', opacity: .35, size: 5, color: '#ffffff', position: 'br',
 }
 
 /** 旋转后的图像尺寸：90° / 270° 宽高互换 */
@@ -74,7 +85,8 @@ export function options(s: Source, v: Settings): Options {
   const dim = displaySize(s, v.rotate)
   return { width: v.custom ? Number(v.width) : dim.width, height: v.custom ? Number(v.height) : dim.height,
     format, mode, quality: mode === 'quality' ? v.quality : DEFAULT_QUALITY, target, background: v.background,
-    rotate: v.rotate, flipX: v.flipX, flipY: v.flipY, crop: cropFor(dim, v) ?? undefined }
+    rotate: v.rotate, flipX: v.flipX, flipY: v.flipY, crop: cropFor(dim, v) ?? undefined,
+    watermark: v.watermark?.text.trim() ? v.watermark : undefined }
 }
 interface Props { source: Source; value: Settings; webp: boolean; change: (v: Settings) => void }
 export function OutputSettings({ source, value: v, webp, change }: Props) {
@@ -112,6 +124,26 @@ export function OutputSettings({ source, value: v, webp, change }: Props) {
       </div>
       {(v.rotate !== 0 || v.flipX || v.flipY) && <small>当前：顺时针 {v.rotate}°{v.flipX ? ' · 水平镜像' : ''}{v.flipY ? ' · 垂直镜像' : ''}</small>}
     </div>
+    <div className="it-field"><span>文字水印</span>
+      <label className="it-inline"><input type="checkbox" checked={Boolean(v.watermark)}
+        onChange={e => patch({ watermark: e.target.checked ? { ...defaultWatermark } : null })} />添加文字水印</label>
+    </div>
+    {v.watermark && (() => {
+      const wm = v.watermark
+      return <>
+        <label>水印文字<input value={wm.text} onChange={e => patch({ watermark: { ...wm, text: e.target.value } })} /></label>
+        <div className="it-choices" role="group" aria-label="水印位置">
+          {POSITIONS.map(([key, label]) => <button key={key} type="button" aria-pressed={wm.position === key}
+            onClick={() => patch({ watermark: { ...wm, position: key } })}>{label}</button>)}
+        </div>
+        <label>不透明度 · {Math.round(wm.opacity * 100)}%<input type="range" min="10" max="90" value={Math.round(wm.opacity * 100)}
+          onChange={e => patch({ watermark: { ...wm, opacity: Number(e.target.value) / 100 } })} /></label>
+        <label>字号 · {wm.size}%<input type="range" min="2" max="12" value={wm.size}
+          onChange={e => patch({ watermark: { ...wm, size: Number(e.target.value) } })} /></label>
+        <label className="it-inline">颜色<input type="color" value={wm.color}
+          onChange={e => patch({ watermark: { ...wm, color: e.target.value } })} /></label>
+      </>
+    })()}
     <div className="it-field"><span>输出尺寸</span>
       <div className="it-choices" role="group" aria-label="输出尺寸">
         <button type="button" aria-pressed={!v.custom} onClick={() => patch({ custom: false, crop: null })}>保持原尺寸</button>
