@@ -221,6 +221,9 @@ tools/markdown-reader/
 | 锚点 | `rehype-slug`，heading 自带 id，供目录跳转 |
 | 目录 | 解析 mdast 顶层 heading（h2/h3），生成 `TocItem[]` |
 | 表格内勾选框 | 扩展：单元格开头的 `[ ]` / `[x]` 渲染为只读勾选框（GFM 的 task list 只对列表项生效） |
+| 中文输入法兼容 | 行首列表标记后的全角空格、全角句点归一化为 ASCII（如 `1.　内容`、`1。　内容`、`-　内容`），替换保持字符数不变，不影响任务勾选偏移；代码围栏内不处理 |
+
+说明：`1.23`（标记后没有分隔空格）不是 Markdown 列表；表格单元格内不支持块级列表。
 
 自定义组件：`code`（语言标签 + 复制按钮 + 长代码折叠）、`img`（圆角 + lazy + 加载失败占位）、`a`（外链 `target=_blank rel=noopener noreferrer`）、`table`（横向滚动容器）。
 

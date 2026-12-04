@@ -7,6 +7,7 @@ import rehypeKatex from 'rehype-katex'
 import rehypeSlug from 'rehype-slug'
 import rehypeStringify from 'rehype-stringify'
 import { downloadText, safeFilename } from '@/lib/download'
+import { normalizeMarkdown } from '@/lib/md/normalize'
 import tokensCss from '@/styles/tokens.css?raw'
 import markdownCss from '@/styles/markdown.css?raw'
 import katexCss from 'katex/dist/katex.min.css?raw'
@@ -102,11 +103,12 @@ export async function buildStandaloneHtml({
     .use(rehypeSlug)
     .use(rehypeStringify)
 
-  const rawHtml = String(await processor.process(content))
+  const source = normalizeMarkdown(content)
+  const rawHtml = String(await processor.process(source))
   const parsed = new DOMParser().parseFromString(`<body>${rawHtml}</body>`, 'text/html')
   await inlineImages(parsed)
 
-  const hideFirstH1 = /^#\s/.test(content.trimStart())
+  const hideFirstH1 = /^#\s/.test(source.trimStart())
   const bodyClass = `markdown-body${hideFirstH1 ? ' is-title-inlined' : ''}`
   const exportedAt = new Date().toLocaleString('zh-CN', { hour12: false })
 

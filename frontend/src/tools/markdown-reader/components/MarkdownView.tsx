@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useState } from 'react'
+import { Children, cloneElement, isValidElement, useMemo, useState } from 'react'
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import type { Components, ExtraProps } from 'react-markdown'
@@ -8,6 +8,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import 'katex/dist/katex.min.css'
 
+import { normalizeMarkdown } from '@/lib/md/normalize'
 import { CodeBlock } from './CodeBlock'
 
 /** 点击勾选框时回传「在原始 Markdown 里的字符偏移」和期望的新状态 */
@@ -24,6 +25,8 @@ interface Props {
  * 不开启 rehype-raw，Markdown 里的 HTML 一律按文本处理，天然防 XSS。
  */
 export function MarkdownView({ content, onToggleTask }: Props) {
+  // 归一化保持字符数不变，node.position 偏移仍可直接用于原文
+  const normalized = useMemo(() => normalizeMarkdown(content), [content])
   const components: Components = {
     pre: PreRenderer,
     a: LinkRenderer,
@@ -47,7 +50,7 @@ export function MarkdownView({ content, onToggleTask }: Props) {
         rehypePlugins={[rehypeKatex, rehypeSlug]}
         components={components}
       >
-        {content}
+        {normalized}
       </ReactMarkdown>
     </div>
   )
