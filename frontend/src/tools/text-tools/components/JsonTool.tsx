@@ -3,6 +3,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { parse as parseJsonWithErrors, printParseErrorCode, type ParseError } from 'jsonc-parser'
 import { downloadText } from '@/lib/download'
 import CopyButton from './CopyButton'
+import JsonTree from './JsonTree'
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null
 
@@ -57,6 +58,9 @@ export default function JsonTool() {
   const [indent, setIndent] = useState(2)
   const [notice, setNotice] = useState<Notice>(null)
   const [outputKind, setOutputKind] = useState<'json' | 'yaml'>('json')
+  const [parsed, setParsed] = useState<{ value: unknown } | null>(null)
+  const [viewMode, setViewMode] = useState<'tree' | 'text'>('tree')
+  const [treeKey, setTreeKey] = useState(0)
 
   const empty = useMemo(() => input.trim().length === 0, [input])
 
@@ -74,6 +78,9 @@ export default function JsonTool() {
       const text = JSON.stringify(value, null, action === 'minify' ? 0 : indent)
       setOutput(text)
       setOutputKind('json')
+      setParsed({ value })
+      setViewMode(action === 'minify' ? 'text' : 'tree')
+      setTreeKey((current) => current + 1)
       setNotice({ kind: 'ok', text: action === 'minify' ? '已压缩' : '已格式化' })
     } catch (error) {
       setNotice({ kind: 'error', text: formatJsonError(input, error) })
@@ -89,6 +96,8 @@ export default function JsonTool() {
       const value: unknown = JSON.parse(input)
       setOutput(stringifyYaml(value, { indent, lineWidth: 0 }))
       setOutputKind('yaml')
+      setParsed(null)
+      setViewMode('text')
       setNotice({ kind: 'ok', text: '已转换为 YAML' })
     } catch (error) {
       setNotice({ kind: 'error', text: formatJsonError(input, error) })
@@ -104,6 +113,9 @@ export default function JsonTool() {
       const value: unknown = parseYaml(input)
       setOutput(JSON.stringify(value, null, indent))
       setOutputKind('json')
+      setParsed({ value })
+      setViewMode('tree')
+      setTreeKey((current) => current + 1)
       setNotice({ kind: 'ok', text: 'YAML 已转换为 JSON' })
     } catch (error) {
       setNotice({ kind: 'error', text: formatYamlError(error) })
@@ -153,6 +165,8 @@ export default function JsonTool() {
           onClick={() => {
             setInput('')
             setOutput('')
+            setParsed(null)
+            setViewMode('tree')
             setNotice(null)
           }}
         >
@@ -164,7 +178,7 @@ export default function JsonTool() {
         <p className={`tt-notice ${notice.kind === 'ok' ? 'is-ok' : 'is-error'}`}>{notice.text}</p>
       )}
 
-      <div className="tt-editor-grid">
+      <div className="tt-editor-grid tt-editor-grid--json">
         <label className="tt-field">
           <span className="tt-label">输入</span>
           <textarea
@@ -179,6 +193,26 @@ export default function JsonTool() {
           <span className="tt-label">
             输出
             <span className="tt-label__actions">
+              {outputKind === 'json' && output && (
+                <span className="jt-mode" role="group" aria-label="输出视图">
+                  <button
+                    type="button"
+                    className={`ghost-button${viewMode === 'tree' ? ' is-active' : ''}`}
+                    aria-pressed={viewMode === 'tree'}
+                    onClick={() => setViewMode('tree')}
+                  >
+                    树形
+                  </button>
+                  <button
+                    type="button"
+                    className={`ghost-button${viewMode === 'text' ? ' is-active' : ''}`}
+                    aria-pressed={viewMode === 'text'}
+                    onClick={() => setViewMode('text')}
+                  >
+                    文本
+                  </button>
+                </span>
+              )}
               <CopyButton text={output} />
               <button
                 type="button"
@@ -196,13 +230,17 @@ export default function JsonTool() {
               </button>
             </span>
           </span>
-          <textarea
-            className="tt-textarea tt-textarea--output"
-            value={output}
-            readOnly
-            spellCheck={false}
-            placeholder="处理结果会出现在这里"
-          />
+          {outputKind === 'json' && viewMode === 'tree' && parsed ? (
+            <JsonTree key={treeKey} value={parsed.value} />
+          ) : (
+            <textarea
+              className="tt-textarea tt-textarea--output"
+              value={output}
+              readOnly
+              spellCheck={false}
+              placeholder="处理结果会出现在这里"
+            />
+          )}
         </label>
       </div>
       <p className="tt-hint">
