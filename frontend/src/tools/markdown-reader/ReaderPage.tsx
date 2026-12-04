@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import { repo } from '@/lib/repo'
@@ -10,6 +10,8 @@ import { extractTitle } from '@/lib/doc'
 import { extractToc } from '@/lib/md/toc'
 import { MarkdownView } from './components/MarkdownView'
 import MarkdownEditor from './components/MarkdownEditor'
+
+const WysiwygEditor = lazy(() => import('./components/WysiwygEditor'))
 import { ReaderToolbar } from './components/ReaderToolbar'
 import { TocPanel } from './components/TocPanel'
 import { DiffDialog } from './components/DiffDialog'
@@ -29,6 +31,7 @@ export default function ReaderPage() {
   const [fontSize, setFontSize] = useState(17)
   const [width, setWidth] = useState(760)
   const [editing, setEditing] = useState(false)
+  const [editMode, setEditMode] = useState<'wysiwyg' | 'source'>('wysiwyg')
   const [draft, setDraft] = useState('')
   const dirty = editing && draft !== content
   const [saveHint, setSaveHint] = useState('')
@@ -170,8 +173,14 @@ export default function ReaderPage() {
     setSaveError('')
     setSaveHint('')
     setConflict(false)
-    setPreviewVisible(true)
+    setEditMode('wysiwyg')
+    setPreviewVisible(false)
     setEditing(true)
+  }
+
+  const changeEditMode = (mode: 'wysiwyg' | 'source') => {
+    setEditMode(mode)
+    setPreviewVisible(mode === 'source')
   }
 
   const cancelEdit = () => {
@@ -282,6 +291,8 @@ export default function ReaderPage() {
         onCancel={cancelEdit}
         previewVisible={previewVisible}
         onTogglePreview={() => setPreviewVisible((current) => !current)}
+        editMode={editMode}
+        onEditModeChange={changeEditMode}
         onDownload={() => void repo.downloadFile(doc.id, doc.filename)}
         onCompare={() => diffInputRef.current?.click()}
         onExportHtml={() => void handleExportHtml()}
@@ -329,15 +340,28 @@ export default function ReaderPage() {
 
         {editing && (
           <div className="reader-editor">
-            <MarkdownEditor
-              value={draft}
-              theme={theme}
-              onChange={(next) => {
-                setDraft(next)
-                setSaveHint('')
-              }}
-              onSave={() => void saveDraft()}
-            />
+            {editMode === 'wysiwyg' ? (
+              <Suspense fallback={<div className="md-editor md-editor--loading">编辑器加载中…</div>}>
+                <WysiwygEditor
+                  value={draft}
+                  onChange={(next) => {
+                    setDraft(next)
+                    setSaveHint('')
+                  }}
+                  onSave={() => void saveDraft()}
+                />
+              </Suspense>
+            ) : (
+              <MarkdownEditor
+                value={draft}
+                theme={theme}
+                onChange={(next) => {
+                  setDraft(next)
+                  setSaveHint('')
+                }}
+                onSave={() => void saveDraft()}
+              />
+            )}
           </div>
         )}
 

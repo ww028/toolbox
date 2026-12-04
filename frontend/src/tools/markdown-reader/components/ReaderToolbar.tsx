@@ -10,6 +10,8 @@ interface Props {
   onCancel: () => void
   previewVisible: boolean
   onTogglePreview: () => void
+  editMode: 'wysiwyg' | 'source'
+  onEditModeChange: (mode: 'wysiwyg' | 'source') => void
   onDownload: () => void
   onCompare: () => void
   onExportHtml: () => void
@@ -39,6 +41,8 @@ export function ReaderToolbar({
   onCancel,
   previewVisible,
   onTogglePreview,
+  editMode,
+  onEditModeChange,
   onDownload,
   onCompare,
   onExportHtml,
@@ -127,6 +131,24 @@ export function ReaderToolbar({
 
         {editing ? (
           <div className="toolbar-group">
+            <div className="toolbar-segment" role="group" aria-label="编辑模式">
+              <button
+                type="button"
+                className={`toolbar-button${editMode === 'wysiwyg' ? ' is-active' : ''}`}
+                aria-pressed={editMode === 'wysiwyg'}
+                onClick={() => onEditModeChange('wysiwyg')}
+              >
+                所见即所得
+              </button>
+              <button
+                type="button"
+                className={`toolbar-button${editMode === 'source' ? ' is-active' : ''}`}
+                aria-pressed={editMode === 'source'}
+                onClick={() => onEditModeChange('source')}
+              >
+                源码
+              </button>
+            </div>
             <button type="button" className="toolbar-button" onClick={onTogglePreview}>
               {previewVisible ? '隐藏预览' : '显示预览'}
             </button>

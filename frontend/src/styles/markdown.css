@@ -63,6 +63,18 @@
   color: var(--color-text);
 }
 
+.toolbar-button.is-active {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 500;
+}
+
+.toolbar-segment {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .toolbar-button:disabled {
   opacity: 0.35;
   cursor: not-allowed;
@@ -550,6 +562,91 @@
 
 .md-editor__surface .cm-editor {
   height: 100%;
+}
+
+.md-editor--loading {
+  display: grid;
+  place-items: center;
+  font-size: var(--text-sm);
+  color: var(--color-text-tertiary);
+}
+
+.md-wysiwyg__surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--color-bg);
+}
+
+.md-wysiwyg__content {
+  min-height: 100%;
+  padding: 24px 28px 48px;
+  background: var(--color-bg);
+  outline: none;
+}
+
+.md-wysiwyg__content li[data-item-type='task'] {
+  position: relative;
+  list-style: none;
+  padding-left: 24px;
+}
+
+.md-wysiwyg__content li[data-item-type='task']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.38em;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 3px;
+  background: var(--color-bg);
+  cursor: pointer;
+}
+
+.md-wysiwyg__content li[data-item-type='task'][data-checked='true']::before {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5.2' stroke='%23fff' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 11px 11px;
+}
+
+.md-wysiwyg__content:focus {
+  outline: none;
+}
+
+.md-wysiwyg__content > :first-child {
+  margin-top: 0;
+}
+
+.md-wysiwyg__content pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-size: 0.9em;
+}
+
+.md-wysiwyg__content table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.md-wysiwyg__content .ProseMirror-selectednode {
+  outline: 2px solid var(--color-accent);
+}
+
+.md-wysiwyg__loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-bg);
+  font-size: var(--text-sm);
+  color: var(--color-text-tertiary);
 }
 
 /* 编辑态右侧预览与编辑器同高，各自滚动 */
