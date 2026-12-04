@@ -148,28 +148,35 @@ export default function GridMakePanel() {
       {items.length > 0 && (
         <>
           <div className="ic-summary">已选择 {items.length} / 9 张</div>
-          <div className="ic-make-grid">
-            {Array.from({ length: 9 }, (_, index) => {
-              const item = items[index]
+          <div className="ic-make-grid" aria-label="按当前拼接方案预览已选图片">
+            {(layout ? layout.counts : [items.length]).map((count, row) => {
+              const start = (layout ? layout.counts : [items.length])
+                .slice(0, row)
+                .reduce((sum, value) => sum + value, 0)
+              const cols = layout ? Math.max(...layout.counts) : count
+              const gapRatio = gap / Number(cellSize || 1)
+              const rowWidth = cols + (cols - 1) * gapRatio
               return (
-                <div key={item?.id ?? `empty-${index}`} className={`ic-make-cell${item ? ' has-image' : ''}`}>
-                  {item ? (
-                    <>
+                <div key={row} className="ic-make-row">
+                  {items.slice(start, start + count).map((item, column) => (
+                    <div
+                      key={item.id}
+                      className="ic-make-cell has-image"
+                      style={{ aspectRatio: rowWidth / count }}
+                    >
                       <img src={item.url} alt={item.file.name} />
-                      <span className="ic-make-cell__no">{index + 1}</span>
+                      <span className="ic-make-cell__no">{start + column + 1}</span>
                       <button
                         type="button"
                         className="ic-make-cell__remove"
-                        aria-label={`移除第 ${index + 1} 格`}
+                        aria-label={`移除第 ${start + column + 1} 格`}
                         disabled={busy}
                         onClick={() => remove(item.id)}
                       >
                         ×
                       </button>
-                    </>
-                  ) : (
-                    <span className="ic-make-cell__empty">{index + 1}</span>
-                  )}
+                    </div>
+                  ))}
                 </div>
               )
             })}
