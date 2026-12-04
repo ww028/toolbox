@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent } from 'react'
+import type { CSSProperties } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
@@ -9,6 +9,7 @@ import type { ThemeMode } from '@/lib/theme'
 import { extractTitle } from '@/lib/doc'
 import { extractToc } from '@/lib/md/toc'
 import { MarkdownView } from './components/MarkdownView'
+import MarkdownEditor from './components/MarkdownEditor'
 import { ReaderToolbar } from './components/ReaderToolbar'
 import { TocPanel } from './components/TocPanel'
 import { DiffDialog } from './components/DiffDialog'
@@ -208,7 +209,6 @@ export default function ReaderPage() {
       setContent(saved.content)
       setRevision(saved.revision)
       setConflict(false)
-      setSaveHint('已保存')
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code !== 'checksum_conflict') {
         setConflict(true)
@@ -243,26 +243,6 @@ export default function ReaderPage() {
       await saveDraft(latest.revision)
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : '加载失败')
-    }
-  }
-
-  const handleEditorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault()
-      void saveDraft()
-      return
-    }
-    if (event.key === 'Tab') {
-      event.preventDefault()
-      const el = event.currentTarget
-      const start = el.selectionStart
-      const end = el.selectionEnd
-      setDraft((current) => current.slice(0, start) + '  ' + current.slice(end))
-      setSaveHint('')
-      requestAnimationFrame(() => {
-        el.selectionStart = start + 2
-        el.selectionEnd = start + 2
-      })
     }
   }
 
@@ -349,23 +329,21 @@ export default function ReaderPage() {
 
         {editing && (
           <div className="reader-editor">
-            <textarea
-              className="reader-editor__input"
+            <MarkdownEditor
               value={draft}
-              spellCheck={false}
-              aria-label="Markdown 正文"
-              onChange={(event) => {
-                setDraft(event.target.value)
+              theme={theme}
+              onChange={(next) => {
+                setDraft(next)
                 setSaveHint('')
               }}
-              onKeyDown={handleEditorKeyDown}
+              onSave={() => void saveDraft()}
             />
           </div>
         )}
 
         {(!editing || previewVisible) && (
           <article
-            className="reader-article"
+            className={`reader-article${editing ? ' reader-article--pane' : ''}`}
             style={
               {
                 '--reader-font-size': `${fontSize}px`,

@@ -1,7 +1,13 @@
 const UNICODE_SPACES = /[\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/
-const ORDERED_LINE = /^([ \t]*(?:>[ \t]*)*)(\d{1,9})([.。．)）])([ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+)/
-const BULLET_LINE = /^([ \t]*(?:>[ \t]*)*)([-+*])([ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+)/
+const ORDERED_LINE = /^([ \t]*(?:>[ \t]*)*)([0-9０-９]{1,9})([.。．)）])([ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+)/
+const BULLET_LINE = /^([ \t]*(?:>[ \t]*)*)([-+*－＋＊])([ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]+)/
 const FENCE_LINE = /^\s*(`{3,}|~{3,})/
+
+const BULLET_MAP: Record<string, string> = { '－': '-', '＋': '+', '＊': '*' }
+
+function asciiDigits(value: string): string {
+  return value.replace(/[０-９]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xff10 + 48))
+}
 
 /**
  * 兼容中文输入法常见的全角列表写法：
@@ -26,9 +32,10 @@ export function normalizeMarkdown(markdown: string): string {
       const ordered = ORDERED_LINE.exec(line)
       if (ordered) {
         const [, prefix, digits, delimiter, spaces] = ordered
+        const asciiDigit = asciiDigits(digits)
         const ascii = delimiter === '。' || delimiter === '．' ? '.' : delimiter === '）' ? ')' : delimiter
-        if (ascii !== delimiter || UNICODE_SPACES.test(spaces)) {
-          return `${prefix}${digits}${ascii}${' '.repeat(spaces.length)}${line.slice(ordered[0].length)}`
+        if (ascii !== delimiter || asciiDigit !== digits || UNICODE_SPACES.test(spaces)) {
+          return `${prefix}${asciiDigit}${ascii}${' '.repeat(spaces.length)}${line.slice(ordered[0].length)}`
         }
         return line
       }
@@ -36,8 +43,9 @@ export function normalizeMarkdown(markdown: string): string {
       const bullet = BULLET_LINE.exec(line)
       if (bullet) {
         const [, prefix, marker, spaces] = bullet
-        if (UNICODE_SPACES.test(spaces)) {
-          return `${prefix}${marker}${' '.repeat(spaces.length)}${line.slice(bullet[0].length)}`
+        const asciiMarker = BULLET_MAP[marker] ?? marker
+        if (asciiMarker !== marker || UNICODE_SPACES.test(spaces)) {
+          return `${prefix}${asciiMarker}${' '.repeat(spaces.length)}${line.slice(bullet[0].length)}`
         }
       }
 

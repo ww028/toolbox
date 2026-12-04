@@ -17,6 +17,15 @@
   border-bottom: 1px solid var(--color-border-light);
 }
 
+.reader-toolbar button {
+  white-space: nowrap;
+}
+
+.reader-toolbar__dirty {
+  flex: none;
+  white-space: nowrap;
+}
+
 .reader-toolbar__left,
 .reader-toolbar__right {
   display: flex;
@@ -491,28 +500,68 @@
 .reader-editor {
   position: sticky;
   top: 24px;
-  display: flex;
   align-self: start;
+  min-width: 0;
 }
 
-.reader-editor__input {
-  width: 100%;
-  min-height: calc(100vh - 180px);
-  padding: 16px 18px;
+.md-editor {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 180px);
+  min-height: 420px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-bg-subtle);
-  color: var(--color-text);
-  font-family: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
-  font-size: 14px;
-  line-height: 1.75;
-  tab-size: 2;
-  resize: vertical;
-  outline: none;
+  overflow: hidden;
 }
 
-.reader-editor__input:focus {
+.md-editor:focus-within {
   border-color: var(--color-accent);
+}
+
+.md-editor__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-border-light);
+  background: var(--color-bg);
+}
+
+.md-editor__button {
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.md-editor__button:hover {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.md-editor__surface {
+  flex: 1;
+  min-height: 0;
+}
+
+.md-editor__surface .cm-editor {
+  height: 100%;
+}
+
+/* 编辑态右侧预览与编辑器同高，各自滚动 */
+.reader-layout--editing .reader-article--pane {
+  height: calc(100vh - 180px);
+  min-height: 420px;
+  max-width: none;
+  padding: 24px 24px 32px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
 }
 
 .reader-conflict {
@@ -548,8 +597,14 @@
     position: static;
   }
 
-  .reader-editor__input {
-    min-height: 40vh;
+  .md-editor {
+    height: 60vh;
+    min-height: 360px;
+  }
+
+  .reader-layout--editing .reader-article--pane {
+    height: auto;
+    max-height: 80vh;
   }
 }
 
