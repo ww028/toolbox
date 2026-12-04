@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addBook, detectBookLanguage, listBooks, removeBook, updateBook, type Book } from './library'
+import EpubMaker from './components/EpubMaker'
 import Reader from './Reader'
 import './style.css'
 
@@ -57,6 +58,7 @@ export default function EbookReader() {
   const [error, setError] = useState('')
   const [sort, setSort] = useState<Sort>('recent')
   const [filter, setFilter] = useState<ShelfFilter>('all')
+  const [makerOpen, setMakerOpen] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const sorted = useMemo(() => {
     const list = [...(books ?? [])]
@@ -145,6 +147,7 @@ export default function EbookReader() {
           <option value="added">导入时间</option>
           <option value="title">书名</option>
         </select> : null}
+        <button type="button" className="ghost-button" onClick={() => setMakerOpen(true)}>制作 EPUB</button>
         <label className="eb-upload primary-button">
           {loading ? '正在解析 EPUB…' : '导入 EPUB'}
           <input ref={input} type="file" accept=".epub,application/epub+zip" disabled={loading} aria-label="导入 EPUB"
@@ -165,9 +168,13 @@ export default function EbookReader() {
       </div> : <p className="eb-hint">没有{FILTERS.find(item => item.key === filter)?.label}书籍。</p>
       : <label className="eb-drop">
         <strong>{loading ? '正在解析 EPUB…' : '导入第一本电子书'}</strong>
-        <span>支持标准 EPUB 文件，书籍保存在当前浏览器</span>
+        <span>支持标准 EPUB 文件，也可以从 TXT / Markdown 制作 EPUB，书籍保存在当前浏览器</span>
         <input type="file" accept=".epub,application/epub+zip" disabled={loading} aria-label="导入 EPUB"
           onChange={e => { void upload(e.target.files); e.target.value = '' }} />
       </label>}
+    {makerOpen && <EpubMaker onClose={() => setMakerOpen(false)} onCreated={book => {
+      setBooks(prev => [book, ...(prev ?? [])])
+      setMakerOpen(false)
+    }} />}
   </section>
 }

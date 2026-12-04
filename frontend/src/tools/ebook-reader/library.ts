@@ -70,6 +70,8 @@ async function inspect(buffer: ArrayBuffer, filename: string) {
   try {
     book = ePub(buffer)
     await book.ready
+    // 小体积 EPUB 的 opened 可能晚于 ready 完成；等它结束再销毁，避免 epub.js 内部 resources 未初始化
+    await book.opened
     const meta = await book.loaded.metadata
     const coverUrl = await book.coverUrl()
     let cover: Blob | undefined
@@ -126,6 +128,7 @@ export async function detectBookLanguage(id: number): Promise<string> {
   try {
     book = ePub(buffer)
     await book.ready
+    await book.opened
     const meta = await book.loaded.metadata
     return (meta?.language || '').trim()
   } catch {

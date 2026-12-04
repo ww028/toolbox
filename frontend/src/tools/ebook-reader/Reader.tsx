@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ePub, { EpubCFI } from 'epubjs'
 import { isLocalMode } from '@/lib/repo'
+import { downloadText, safeFilename } from '@/lib/download'
 import AiColumn from './AiColumn'
 import { useAiReading, type AiRuntime } from './ai/useAiReading'
 import { useSyncScroll } from './ai/syncScroll'
@@ -71,6 +72,7 @@ function readPrefs(): Prefs {
 
 const message = (e: unknown) => e instanceof Error ? e.message : '电子书打开失败，请确认文件是有效的 EPUB。'
 const time = (n: number) => new Date(n).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+const COLOR_LABEL: Record<AnnotationColor, string> = { yellow: '黄色', green: '绿色', blue: '蓝色' }
 /** 已读百分比统一保留两位小数，长篇书籍也能看到变化 */
 const percentText = (value: number) => (Math.min(1, Math.max(0, value)) * 100).toFixed(2)
 
@@ -729,6 +731,35 @@ export default function Reader({ book, onBack, onMeta }: {
     void updateBook(book.id, { bookmarks: next })
   }
 
+  function exportNotes() {
+    if (annotations.length === 0 && bookmarks.length === 0) return
+    const lines = [`# ${book.title} · 笔记`, '']
+    if (book.author) lines.push(`作者：${book.author}`, '')
+    lines.push(`导出时间：${new Date().toLocaleString('zh-CN', { hour12: false })}`, '')
+
+    if (annotations.length) {
+      lines.push('## 标记', '')
+      for (const item of [...annotations].sort((a, b) => a.createdAt - b.createdAt)) {
+        lines.push(`> ${item.text.replace(/\n/g, '\n> ')}`, '')
+        if (item.note) lines.push(`批注：${item.note}`, '')
+        const meta = [COLOR_LABEL[item.color]]
+        if (typeof item.percentage === 'number') meta.push(`进度：${percentText(item.percentage)}%`)
+        meta.push(time(item.createdAt))
+        lines.push(`- ${meta.join(' · ')}`, '')
+      }
+    }
+
+    if (bookmarks.length) {
+      lines.push('## 书签', '')
+      for (const item of [...bookmarks].sort((a, b) => a.createdAt - b.createdAt)) {
+        lines.push(`- 已读 ${percentText(item.percentage)}% · ${time(item.createdAt)}`)
+      }
+      lines.push('')
+    }
+
+    downloadText(lines.join('\n'), `${safeFilename(book.title)}-笔记.md`)
+  }
+
   function saveAnnotations(next: Annotation[]) {
     setAnnotations(next)
     void updateBook(book.id, { annotations: next })
@@ -905,7 +936,10 @@ export default function Reader({ book, onBack, onMeta }: {
         {toc.length ? <Toc items={toc} current={currentHref} onPick={goto} /> : <p className="eb-muted">这本书没有目录。</p>}
       </aside>}
       {panel === 'bookmarks' && <aside className="eb-toc">
-        <div className="eb-toc-head"><strong>书签</strong><button type="button" className="link-button" disabled={!ready} onClick={addBookmark}>添加当前页</button></div>
+        <div className="eb-toc-head"><strong>书签</strong><span className="eb-toc-actions">
+          <button type="button" className="link-button" disabled={!annotations.length && !bookmarks.length} onClick={exportNotes}>导出笔记</button>
+          <button type="button" className="link-button" disabled={!ready} onClick={addBookmark}>添加当前页</button>
+        </span></div>
         {bookmarks.length ? <ul className="eb-toc-list">
           {[...bookmarks].sort((a, b) => b.createdAt - a.createdAt).map(item => <li key={item.id} className="eb-bookmark">
             <button type="button" onClick={() => { rendition.current?.display(item.cfi).catch(() => {}); setPanel(null) }}>
@@ -916,7 +950,10 @@ export default function Reader({ book, onBack, onMeta }: {
         </ul> : <p className="eb-muted">还没有书签，点「添加当前页」记录当前位置。</p>}
       </aside>}
       {panel === 'annotations' && <aside className="eb-toc">
-        <div className="eb-toc-head"><strong>标记</strong><button type="button" className="link-button" onClick={() => setPanel(null)}>关闭</button></div>
+        <div className="eb-toc-head"><strong>标记</strong><span className="eb-toc-actions">
+          <button type="button" className="link-button" disabled={!annotations.length && !bookmarks.length} onClick={exportNotes}>导出笔记</button>
+          <button type="button" className="link-button" onClick={() => setPanel(null)}>关闭</button>
+        </span></div>
         {annotations.length ? <ul className="eb-toc-list">
           {[...annotations].sort((a, b) => b.createdAt - a.createdAt).map(item => <li key={item.id} className="eb-annotation">
             <button type="button" className="eb-ann-item" onClick={() => jumpToAnnotation(item)}>
