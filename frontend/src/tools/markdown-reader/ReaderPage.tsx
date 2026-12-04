@@ -43,10 +43,10 @@ export default function ReaderPage() {
   const diffInputRef = useRef<HTMLInputElement>(null)
   const saveHintTimer = useRef<number | null>(null)
 
-  const flashSaveHint = (text: string) => {
+  const flashSaveHint = (text: string, duration = 2000) => {
     if (saveHintTimer.current) window.clearTimeout(saveHintTimer.current)
     setSaveHint(text)
-    saveHintTimer.current = window.setTimeout(() => setSaveHint(''), 2000)
+    saveHintTimer.current = window.setTimeout(() => setSaveHint(''), duration)
   }
 
   useEffect(() => {
@@ -219,6 +219,8 @@ export default function ReaderPage() {
   const saveDraft = async (baseRevision?: number) => {
     if (!doc || saving) return
     if (draft === content) {
+      setEditing(false)
+      setConflict(false)
       flashSaveHint('内容没有变化')
       return
     }
@@ -239,9 +241,11 @@ export default function ReaderPage() {
       const saved = await repo.saveContent(doc.id, draft, baseRevision ?? revision)
       setDoc((current) => (current ? { ...current, ...saved } : current))
       setContent(saved.content)
+      setDraft(saved.content)
       setRevision(saved.revision)
       setConflict(false)
-      flashSaveHint('已保存')
+      setEditing(false)
+      flashSaveHint('已保存', 3000)
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code !== 'checksum_conflict') {
         setConflict(true)
@@ -345,7 +349,7 @@ export default function ReaderPage() {
         </div>
       ) : (
         (saving || saveError || (!dirty && saveHint)) && (
-          <div className={`reader-save-hint${saveError ? ' is-error' : ''}`}>
+          <div className={`reader-save-hint${saveError ? ' is-error' : ''}${!saving && !saveError && saveHint === '已保存' ? ' is-success' : ''}`}>
             {saveError || (saving ? '保存中…' : saveHint)}
           </div>
         )
