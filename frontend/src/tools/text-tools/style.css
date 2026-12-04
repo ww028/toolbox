@@ -516,6 +516,11 @@
   background: var(--color-bg-subtle);
 }
 
+/* 结果项为奇数个时，最后一项占满整行，避免留下半行空白 */
+.tt-time-grid > .tt-time-item:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .tt-time-label {
   font-size: 11px;
   color: var(--color-text-tertiary);

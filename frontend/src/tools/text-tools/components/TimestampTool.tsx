@@ -12,7 +12,9 @@ function toLocalInput(date: Date): string {
 }
 
 function formatLocal(date: Date): string {
-  return date.toLocaleString('zh-CN', { hour12: false })
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
 interface Parsed {
@@ -132,6 +134,10 @@ export default function TimestampTool() {
           <p className="tt-notice is-error">{fromDate}</p>
         ) : fromDate ? (
           <div className="tt-time-grid">
+            <div className="tt-time-item">
+              <span className="tt-time-label">本地时间</span>
+              <span className="tt-time-value">{formatLocal(fromDate.date)}</span>
+            </div>
             <div className="tt-time-item">
               <span className="tt-time-label">秒级</span>
               <span className="tt-time-value">

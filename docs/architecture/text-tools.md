@@ -104,8 +104,8 @@ Hash 的 SHA 系列使用浏览器原生 `crypto.subtle`，不引入额外库；
 ### 时间戳
 
 - 顶部显示当前秒级/毫秒级时间戳，每秒刷新。
-- 输入框自动识别 10 位（秒）与 13 位（毫秒）；同时显示本地时区、UTC、ISO 8601。
-- 日期反向：`datetime-local` → 秒/毫秒时间戳；时区说明取 `Intl.DateTimeFormat().resolvedOptions().timeZone`。
+- 输入框自动识别 10 位（秒）与 13 位（毫秒）；同时显示本地时区、`YYYY-MM-DD HH:mm:ss`、UTC、ISO 8601。
+- 日期反向：`datetime-local` → 秒/毫秒时间戳，并回显同一格式的本地时间；时区说明取 `Intl.DateTimeFormat().resolvedOptions().timeZone`。
 
 ### UUID
 
