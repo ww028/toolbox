@@ -26,6 +26,7 @@
     "@milkdown/plugin-listener": "^7.23.1",
     "@milkdown/preset-commonmark": "^7.23.1",
     "@milkdown/preset-gfm": "^7.23.1",
+    "@milkdown/prose": "^7.23.1",
     "@milkdown/react": "^7.23.1",
     "@milkdown/utils": "^7.23.1",
     "diff": "^9.0.0",

@@ -3,6 +3,15 @@
   padding-bottom: 64px;
 }
 
+/* 所见即所得编辑时锁定页面滚动，只保留编辑区内部滚动条 */
+body.reader-wysiwyg {
+  overflow: hidden;
+}
+
+.reader-wysiwyg .reader {
+  padding-bottom: 0;
+}
+
 .reader-toolbar {
   position: sticky;
   top: -32px;
@@ -527,6 +536,11 @@
   overflow: hidden;
 }
 
+.reader-wysiwyg .md-editor {
+  height: calc(100dvh - 220px);
+  min-height: 360px;
+}
+
 .md-editor:focus-within {
   border-color: var(--color-accent);
 }
@@ -697,6 +711,10 @@
   .md-editor {
     height: 60vh;
     min-height: 360px;
+  }
+
+  .reader-wysiwyg .md-editor {
+    height: 60vh;
   }
 
   .reader-layout--editing .reader-article--pane {

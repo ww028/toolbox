@@ -17,7 +17,9 @@ import {
 import { gfm, insertTableCommand, toggleStrikethroughCommand } from '@milkdown/preset-gfm'
 import { history, redoCommand, undoCommand } from '@milkdown/plugin-history'
 import { listener, listenerCtx } from '@milkdown/plugin-listener'
-import { callCommand, replaceAll } from '@milkdown/utils'
+import { InputRule } from '@milkdown/prose/inputrules'
+import { TextSelection } from '@milkdown/prose/state'
+import { $inputRule, callCommand, replaceAll } from '@milkdown/utils'
 import { normalizeMarkdown } from '@/lib/md/normalize'
 
 interface Props {
@@ -30,6 +32,53 @@ interface Action {
   label: string
   title: string
   run: (editor: Editor) => void
+}
+
+/** 输入 `[] `、`[ ] `、`[x] ` 时，把当前段落转成任务列表项 */
+const taskInputRule = $inputRule(() => new InputRule(
+  /^[\[［]([ xX]?)[\]］]\s$/,
+  (state, match, start) => {
+    const $start = state.doc.resolve(start)
+    if ($start.parent.type.name !== 'paragraph') return null
+    const paragraphStart = $start.before($start.depth)
+    if (start !== paragraphStart + 1) return null
+    const listType = state.schema.nodes.bullet_list
+    const itemType = state.schema.nodes.list_item
+    const paragraphType = state.schema.nodes.paragraph
+    if (!listType || !itemType || !paragraphType) return null
+    const checked = Boolean(match[1] && match[1].toLowerCase() === 'x')
+    const item = itemType.create(
+      { label: '•', listType: 'bullet', spread: false, checked },
+      paragraphType.create(),
+    )
+    const tr = state.tr.replaceWith(paragraphStart, $start.after($start.depth), listType.create(null, item))
+    tr.setSelection(TextSelection.near(tr.doc.resolve(paragraphStart + 3)))
+    return tr
+  },
+))
+
+const TASK_LINE = /^([ \t]*)\\?[\[［]([ xX]?)[\]］](?:\s+(.*))?$/
+const FENCE_LINE = /^\s*(`{3,}|~{3,})/
+
+/** 把段落开头的 `[]` / `[ ]` 写法转成 GFM 任务列表，便于直接编辑已有文档 */
+function toWysiwygMarkdown(markdown: string): string {
+  let fence = ''
+  return normalizeMarkdown(markdown)
+    .split('\n')
+    .map((line) => {
+      const fenceMatch = FENCE_LINE.exec(line)
+      if (fenceMatch) {
+        const marker = fenceMatch[1][0]
+        if (!fence) fence = marker
+        else if (fence === marker) fence = ''
+        return line
+      }
+      if (fence) return line
+      const match = TASK_LINE.exec(line)
+      if (!match) return line
+      return `${match[1]}- [${match[2] || ' '}] ${match[3] ?? ''}`
+    })
+    .join('\n')
 }
 
 function WysiwygInner({ value, onChange, onSave }: Props) {
@@ -46,7 +95,7 @@ function WysiwygInner({ value, onChange, onSave }: Props) {
     return Editor.make()
       .config((ctx) => {
         ctx.set(rootCtx, root)
-        ctx.set(defaultValueCtx, normalizeMarkdown(initialValue.current))
+        ctx.set(defaultValueCtx, toWysiwygMarkdown(initialValue.current))
         ctx.set(editorViewOptionsCtx, {
           attributes: {
             class: 'markdown-body md-wysiwyg__content',
@@ -65,6 +114,7 @@ function WysiwygInner({ value, onChange, onSave }: Props) {
       .use(commonmark)
       .use(gfm)
       .use(history)
+      .use(taskInputRule)
       .use(listener)
   })
 
@@ -74,7 +124,7 @@ function WysiwygInner({ value, onChange, onSave }: Props) {
     const editor = get()
     if (!editor || value === lastMarkdown.current) return
     suppressNext.current = true
-    editor.action(replaceAll(normalizeMarkdown(value)))
+    editor.action(replaceAll(toWysiwygMarkdown(value)))
   }, [value, loading, get])
 
   useEffect(() => {

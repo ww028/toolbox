@@ -41,6 +41,25 @@ export default function ReaderPage() {
   const [diffSource, setDiffSource] = useState<{ name: string; content: string } | null>(null)
   const [diffOpen, setDiffOpen] = useState(false)
   const diffInputRef = useRef<HTMLInputElement>(null)
+  const saveHintTimer = useRef<number | null>(null)
+
+  const flashSaveHint = (text: string) => {
+    if (saveHintTimer.current) window.clearTimeout(saveHintTimer.current)
+    setSaveHint(text)
+    saveHintTimer.current = window.setTimeout(() => setSaveHint(''), 2000)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (saveHintTimer.current) window.clearTimeout(saveHintTimer.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const locked = editing && editMode === 'wysiwyg'
+    document.body.classList.toggle('reader-wysiwyg', locked)
+    return () => document.body.classList.remove('reader-wysiwyg')
+  }, [editing, editMode])
 
   useEffect(() => {
     applyTheme(theme)
@@ -199,6 +218,10 @@ export default function ReaderPage() {
 
   const saveDraft = async (baseRevision?: number) => {
     if (!doc || saving) return
+    if (draft === content) {
+      flashSaveHint('内容没有变化')
+      return
+    }
     if (!draft.trim()) {
       setSaveError('内容不能为空')
       return
@@ -218,6 +241,7 @@ export default function ReaderPage() {
       setContent(saved.content)
       setRevision(saved.revision)
       setConflict(false)
+      flashSaveHint('已保存')
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.code !== 'checksum_conflict') {
         setConflict(true)
