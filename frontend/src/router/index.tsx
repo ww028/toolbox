@@ -34,6 +34,10 @@ const routes = [
         lazy: () => import('@/tools/image-compose').then(module => ({ Component: module.default })),
       },
       {
+        path: 'tools/qr-tools',
+        lazy: () => import('@/tools/qr-tools').then(module => ({ Component: module.default })),
+      },
+      {
         path: 'tools/ebook-reader',
         lazy: () => import('@/tools/ebook-reader').then(module => ({ Component: module.default })),
       },

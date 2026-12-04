@@ -51,6 +51,12 @@ export const TOOLS: ToolMeta[] = [
     status: 'ready',
   },
   {
+    slug: 'qr-tools',
+    name: '二维码工具',
+    description: '生成可下载的二维码，或上传图片识别二维码内容。',
+    status: 'ready',
+  },
+  {
     slug: 'ebook-reader',
     name: '电子书阅读器',
     description: '打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。',
