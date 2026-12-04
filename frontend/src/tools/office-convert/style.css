@@ -1,0 +1,197 @@
+/* ---------- Office 转换 ---------- */
+.office-local {
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+  padding: 48px var(--space-6);
+  text-align: center;
+}
+
+.office-local__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.office-local__text {
+  margin: 0 auto var(--space-2);
+  max-width: 560px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.office-local .link-button {
+  display: inline-block;
+  margin-top: var(--space-3);
+}
+
+.office-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-5);
+}
+
+.office-drop {
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6) var(--space-5);
+  text-align: center;
+  background: var(--color-bg-subtle);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.office-drop.is-dragging {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.office-drop.is-busy {
+  opacity: 0.7;
+}
+
+.office-drop__name {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.office-drop__hint {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
+.office-drop__input {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.office-direction {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.office-format {
+  padding: 4px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.office-format--target {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.office-arrow {
+  color: var(--color-text-tertiary);
+}
+
+.office-direction__hint {
+  flex-basis: 100%;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  line-height: 1.6;
+}
+
+.office-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.office-progress {
+  height: 6px;
+  margin-top: var(--space-3);
+  border-radius: 999px;
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+
+.office-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-accent);
+  transition: width 0.2s ease;
+}
+
+.office-hint {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
+.office-warning {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  line-height: 1.6;
+}
+
+.office-result {
+  margin-top: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-5);
+}
+
+.office-result__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.office-result__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.office-result__size {
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+}
+
+.office-result__name {
+  margin-top: var(--space-3);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.office-result__note {
+  margin: var(--space-2) 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.office-result__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}

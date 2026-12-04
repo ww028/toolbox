@@ -11,6 +11,10 @@ dist-local/
 .env.*
 !.env.example
 
+# Python
+__pycache__/
+*.pyc
+
 # Go
 backend/bin/
 backend/tmp/

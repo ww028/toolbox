@@ -96,4 +96,12 @@ export const TOOLS: ToolMeta[] = [
     category: 'file',
     requiresServer: true,
   },
+  {
+    slug: 'office-convert',
+    name: 'Office 转换',
+    description: 'Word / PPT 转 PDF，文本型 PDF 转 Word；文件只在服务器内处理。',
+    status: 'ready',
+    category: 'file',
+    requiresServer: true,
+  },
 ]

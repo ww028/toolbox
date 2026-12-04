@@ -32,6 +32,7 @@
 | 8 | 表格工具 | `/tools/sheet-tools` | 双版 | 已完成 |
 | 9 | 文件中转站 | `/tools/file-transfer`、`/t/:token` | 仅服务器版 | 已完成 |
 | 10 | 首页分类与搜索 | `/` | 双版 | 已完成 |
+| 11 | Office 转换 | `/tools/office-convert` | 仅服务器版 | 已完成 |
 
 ## 每项执行流程
 
@@ -66,3 +67,5 @@
 （每项完成后在对应工具文档追加实测记录。）
 
 2026-12-04：路线内 10 项全部完成。前 9 项的实测记录见各自技术方案文档；文件中转站与首页分类搜索的接口、浏览器与构建结果见 `docs/architecture/file-transfer.md`。
+
+2026-12-04 追加：Office 转换（Word/PPT→PDF、文本型 PDF→Word）已完成，方案与实测见 `docs/architecture/office-convert.md`。扫描件、PDF→PPT 与 Word↔PPT 明确不做。

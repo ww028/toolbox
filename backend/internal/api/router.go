@@ -95,6 +95,9 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	// 公开只读：链接本身是凭证，不走登录校验
 	mux.HandleFunc("GET /api/v1/share/{token}", s.getShared)
 
+	// Office 转换：登录后把文件交给本机 Worker，结果直接回传
+	mux.HandleFunc("POST /api/v1/convert", s.requireAuth(s.convertOffice))
+
 	// 文件中转站：登录后管理自己的上传；公开下载只凭链接 token
 	mux.HandleFunc("POST /api/v1/transfers", s.requireAuth(s.createTransfer))
 	mux.HandleFunc("GET /api/v1/transfers", s.requireAuth(s.listTransfers))

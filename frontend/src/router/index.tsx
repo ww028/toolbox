@@ -69,6 +69,10 @@ const routes = [
         path: 'tools/file-transfer',
         lazy: () => import('@/tools/file-transfer').then(module => ({ Component: module.default })),
       },
+      {
+        path: 'tools/office-convert',
+        lazy: () => import('@/tools/office-convert').then(module => ({ Component: module.default })),
+      },
       { path: 'tools/markdown-reader', element: <MarkdownReaderPage /> },
       {
         // 阅读页单独分包：react-markdown / katex / shiki 都不进列表页首屏

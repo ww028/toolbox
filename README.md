@@ -8,6 +8,8 @@
 
 **文件中转站（仅服务器版）**：登录后上传文件，生成 1 小时 / 1 天 / 7 天有效的公开链接与二维码；链接到期自动失效，支持复制、打开与删除。文件存磁盘、元数据存 MySQL，纯前端版显示「需要服务器版」。详见[技术方案](docs/architecture/file-transfer.md)。
 
+**Office 转换（仅服务器版）**：Word / PPT 转 PDF，带文本层的 PDF 转 Word。转换由本机 LibreOffice 与 pdf2docx Worker 完成，不调用外部 API；扫描件 PDF 会提示需要 OCR，不做 PDF→PPT 与 Word↔PPT 这类不可靠互转。详见[技术方案](docs/architecture/office-convert.md)与 [Worker 说明](office-worker/README.md)。
+
 首页支持按名称/描述搜索与按「阅读、图片、文件、开发」分类筛选。
 
 完全开源（MIT），任何人都可以自行部署。
@@ -187,11 +189,33 @@ cd backend && go build -o ../toolbox-server ./cmd/server && MYSQL_DSN='...' ../t
 cd frontend && pnpm build   # 输出 frontend/dist
 ```
 
-把 `dist/` 交给 Nginx 托管，并把 `/api/` 反代到后端即可。`frontend/nginx.conf` 就是一份现成配置（SPA 回退 + `/api/` 反代 + 32m 上传上限），可以直接照抄改域名。
+把 `dist/` 交给 Nginx 托管，并把 `/api/` 反代到后端即可。`frontend/nginx.conf` 就是一份现成配置（SPA 回退 + `/api/` 反代 + 256m 上传上限 + 公开页 noindex），可以直接照抄改域名。
+
+## Office 转换（可选）
+
+仅服务器版需要。先安装 LibreOffice 与中文字体，再启动 Worker：
+
+```bash
+# macOS
+brew install --cask libreoffice
+
+# Linux
+sudo apt install libreoffice-writer libreoffice-impress fonts-noto-cjk
+
+# Python 依赖（放在仓库外）
+python3 -m venv ~/.local/share/toolbox-office/venv
+~/.local/share/toolbox-office/venv/bin/pip install -r office-worker/requirements.txt
+
+# 启动 Worker，只监听本机
+~/.local/share/toolbox-office/venv/bin/python office-worker/worker.py \
+  --port 18771 --work-dir /tmp/toolbox-office-jobs --max-mb 50
+```
+
+启动 Go 后端时设置 `OFFICE_WORKER_URL=http://127.0.0.1:18771`，然后访问 `/tools/office-convert`。先用 `curl http://127.0.0.1:18771/ready` 确认 `ready` 与 `cjk` 都为 `true`；`cjk=false` 时中文 PDF 会返回 `cjk_font_missing`，不会输出空白中文。完整说明见 [office-worker/README.md](office-worker/README.md)。
 
 ## 常见问题
 
-- **上传报 413**：超过 `MAX_UPLOAD_MB`（文件中转站为 `TRANSFER_MAX_MB`），若走 Nginx 还要同步调大 `client_max_body_size`，两处一起改。
+- **上传报 413**：超过 `MAX_UPLOAD_MB`（文件中转站为 `TRANSFER_MAX_MB`，Office 转换为 `CONVERT_MAX_MB`），若走 Nginx 还要同步调大 `client_max_body_size`，几处一起改。
 - **页面能开但接口 404 / 请求失败**：后端端口（默认 `18080`）与 `vite.config.ts` 里的 proxy 不一致；默认没用 `8080` 是因为它常被别的服务占用。
 - **连不上 MySQL**：`localhost` 在部分系统会走 IPv6 导致 `connection refused`，把 DSN 里的主机写成 `127.0.0.1`。
 - **Nginx 返回 502**：后端没起来或端口不对，先 `curl http://127.0.0.1:18080/api/v1/files` 确认；systemd 跑的话看 `journalctl -u toolbox -f`。
@@ -208,6 +232,8 @@ cd frontend && pnpm build   # 输出 frontend/dist
 | `MAX_UPLOAD_MB` | `10` | Markdown / 图片等原图上传的单文件大小上限 |
 | `TRANSFER_MAX_MB` | `200` | 文件中转站单文件大小上限 |
 | `TRANSFER_DIR` | `./data/transfers` | 中转站文件落盘目录，部署时建议指向独立数据盘 |
+| `OFFICE_WORKER_URL` | 空 | Office 转换 Worker 地址，如 `http://127.0.0.1:18771`；为空时转换接口返回 503 |
+| `CONVERT_MAX_MB` | `50` | Office 转换单文件大小上限 |
 
 登录相关（服务器版必填前两项，否则文件接口会返回 503）：
 
@@ -281,6 +307,14 @@ cd frontend && pnpm build   # 输出 frontend/dist
 | GET | `/public/transfers/{token}/raw` | 公开；下载文件，链接即凭证 |
 
 公开页路径为 `/t/{token}`，无需登录，响应带 `X-Robots-Tag: noindex`。文件存 `TRANSFER_DIR` 磁盘目录，数据库只存元数据；过期记录会在上传/列表/公开访问时顺手清理，并每小时后台清理一次。
+
+Office 转换：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/convert` | 登录；`multipart/form-data` 字段 `file` 与 `target`（`pdf` / `docx`）；成功直接返回文件字节 |
+
+Word / PPT 只能转 `pdf`，PDF 只能转 `docx`；扫描件、加密文件与超限文件返回明确错误。转换 Worker 的安装与接口见 [office-worker/README.md](office-worker/README.md)。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 
