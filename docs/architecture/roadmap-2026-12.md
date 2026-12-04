@@ -29,7 +29,7 @@
 | 5 | 图片工具增强 | `/tools/image-tools`、`/tools/image-compose` | 双版 | 已完成 |
 | 6 | 二维码工具 | `/tools/qr-tools` | 双版 | 已完成 |
 | 7 | 电子书增强 | `/tools/ebook-reader` | 双版 | 已完成 |
-| 8 | 表格工具 | `/tools/sheet-tools` | 双版 | 待开始 |
+| 8 | 表格工具 | `/tools/sheet-tools` | 双版 | 已完成 |
 | 9 | 文件中转站 | `/tools/file-transfer`、`/t/:token` | 仅服务器版 | 待开始 |
 | 10 | 首页分类与搜索 | `/` | 双版 | 待开始 |
 

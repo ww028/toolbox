@@ -57,6 +57,12 @@ export const TOOLS: ToolMeta[] = [
     status: 'ready',
   },
   {
+    slug: 'sheet-tools',
+    name: '表格工具',
+    description: '打开 CSV、TSV 或 Excel，排序、搜索并导出 CSV / JSON。',
+    status: 'ready',
+  },
+  {
     slug: 'ebook-reader',
     name: '电子书阅读器',
     description: '打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。',

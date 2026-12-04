@@ -38,6 +38,10 @@ const routes = [
         lazy: () => import('@/tools/qr-tools').then(module => ({ Component: module.default })),
       },
       {
+        path: 'tools/sheet-tools',
+        lazy: () => import('@/tools/sheet-tools').then(module => ({ Component: module.default })),
+      },
+      {
         path: 'tools/ebook-reader',
         lazy: () => import('@/tools/ebook-reader').then(module => ({ Component: module.default })),
       },
