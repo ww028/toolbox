@@ -1,10 +1,17 @@
-import { createBrowserRouter, createHashRouter } from 'react-router-dom'
+import { createBrowserRouter, createHashRouter, Navigate, useSearchParams } from 'react-router-dom'
 import { isLocalMode } from '@/lib/repo'
 import DefaultLayout from '@/layouts/DefaultLayout'
 import Home from '@/pages/Home'
 import LoginPage from '@/pages/Login'
 import { RequireAuth } from '@/lib/auth'
 import MarkdownReaderPage from '@/tools/markdown-reader'
+
+/** 旧的拼图与切图入口已合并进图片处理，保留原 ?tab=long 的落点 */
+function ComposeRedirect() {
+  const [params] = useSearchParams()
+  const tab = params.get('tab') === 'long' ? 'long' : 'grid'
+  return <Navigate to={`/tools/image-tools?tab=${tab}`} replace />
+}
 
 const routes = [
   { path: '/login', element: <LoginPage /> },
@@ -39,7 +46,7 @@ const routes = [
       },
       {
         path: 'tools/image-compose',
-        lazy: () => import('@/tools/image-compose').then(module => ({ Component: module.default })),
+        element: <ComposeRedirect />,
       },
       {
         path: 'tools/qr-tools',

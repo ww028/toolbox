@@ -56,14 +56,7 @@ export const TOOLS: ToolMeta[] = [
   {
     slug: 'image-tools',
     name: '图片处理',
-    description: '在浏览器内压缩图片、调整宽高，转换 JPEG、PNG 和 WebP。',
-    status: 'ready',
-    category: 'image',
-  },
-  {
-    slug: 'image-compose',
-    name: '拼图与切图',
-    description: '多图拼长图、单图切九宫格，支持间距、背景色与 ZIP 下载。',
+    description: '压缩、调尺寸、转格式，多图拼长图、九宫格切图与拼图。',
     status: 'ready',
     category: 'image',
   },

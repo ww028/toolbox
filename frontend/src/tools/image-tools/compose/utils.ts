@@ -171,3 +171,50 @@ export async function zipTiles(tiles: GridTile[]): Promise<Blob> {
   const zipped = zipSync(files, { level: 0 })
   return new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' })
 }
+
+/**
+ * 把最多 9 张图片按选择顺序填入 3×3 九宫格。
+ * 每张图居中裁剪成正方形后绘制，避免拉伸；不足 9 张时用背景色填充空位。
+ */
+export async function composeNineGrid(
+  images: ComposeImage[],
+  cellSize: number,
+  gap: number,
+  background: string,
+): Promise<LongImageResult> {
+  if (images.length === 0) throw new Error('至少选择一张图片')
+  if (images.length > 9) throw new Error('九宫格最多 9 张图片')
+  if (!(cellSize > 0) || !Number.isSafeInteger(cellSize)) throw new Error('格子边长必须是正整数')
+  if (gap < 0) throw new Error('间距不能为负数')
+
+  const side = cellSize * 3 + gap * 2
+  if (side > MAX_SIDE || side * side > MAX_PIXELS) {
+    throw new Error('生成的九宫格像素过大，请降低格子边长')
+  }
+
+  const canvas = document.createElement('canvas')
+  canvas.width = side
+  canvas.height = side
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('无法创建画布')
+  ctx.fillStyle = background
+  ctx.fillRect(0, 0, side, side)
+  ctx.imageSmoothingQuality = 'high'
+
+  images.forEach((item, index) => {
+    const row = Math.floor(index / 3)
+    const column = index % 3
+    const sourceSide = Math.min(item.width, item.height)
+    const sx = (item.width - sourceSide) / 2
+    const sy = (item.height - sourceSide) / 2
+    ctx.drawImage(
+      item.image,
+      sx, sy, sourceSide, sourceSide,
+      column * (cellSize + gap), row * (cellSize + gap), cellSize, cellSize,
+    )
+  })
+
+  const blob = await canvasToBlob(canvas)
+  canvas.width = canvas.height = 0
+  return { blob, width: side, height: side }
+}

@@ -9,6 +9,11 @@ import { safeFilename } from '@/lib/download'
 import FaceTrial from './FaceTrial'
 import MetadataPanel from './MetadataPanel'
 import { library, type Entry, type Version } from './library'
+import { useSearchParams } from 'react-router-dom'
+import LongPanel from './compose/components/LongPanel'
+import GridPanel from './compose/components/GridPanel'
+import GridMakePanel from './compose/components/GridMakePanel'
+import './compose/style.css'
 
 const bytes = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${+(n / 1000).toFixed(2)} KB` : `${+(n / 1e6).toFixed(2)} MB`
 const message = (e: unknown) => {
@@ -418,7 +423,58 @@ function uniqueName(name: string, used: Record<string, unknown>) {
   return `${base}-${i}${ext}`
 }
 
-export default function ImageTools() {
+const IMAGE_TABS = [
+  { id: 'process', label: '图片处理' },
+  { id: 'long', label: '长图拼接' },
+  { id: 'grid', label: '九宫格切图' },
+  { id: 'grid-make', label: '九宫格拼图' },
+] as const
+
+type ImageTabId = (typeof IMAGE_TABS)[number]['id']
+
+export default function ImageToolsPage() {
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('tab')
+  const active = (IMAGE_TABS.find((tab) => tab.id === requested)?.id ?? 'process') as ImageTabId
+
+  return (
+    <section className="page image-tools-shell">
+      <header className="page-header">
+        <div>
+          <h1 className="page__title">图片处理</h1>
+          <p className="page__subtitle">
+            压缩、调尺寸、转格式、长图拼接与九宫格切图/拼图，全部在浏览器内完成。
+            {isLocalMode ? '原图保存在当前浏览器。' : '原图保存在当前登录账号。'}
+          </p>
+        </div>
+      </header>
+
+      <div className="it-tab-layout">
+        <nav className="it-subnav" aria-label="图片处理分类">
+          {IMAGE_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`it-subnav__item${active === tab.id ? ' is-active' : ''}`}
+              aria-current={active === tab.id ? 'page' : undefined}
+              onClick={() => setParams({ tab: tab.id })}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+        <div className="it-tab-content">
+          {active === 'process' && <ImageProcessWorkspace />}
+          {active === 'long' && <LongPanel />}
+          {active === 'grid' && <GridPanel />}
+          {active === 'grid-make' && <GridMakePanel />}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function ImageProcessWorkspace() {
   const generation = useRef(0)
   const [source, setSource] = useState<Source | null>(null)
   const [entry, setEntry] = useState<Entry | null>(null)
@@ -622,7 +678,7 @@ export default function ImageTools() {
     setError('')
   }
 
-  if (source) return <section className="page page--wide image-tools"
+  if (source) return <section className="image-tools"
     onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files) }}>
     <header className="it-edit-head">
       <div className="it-edit-actions">
@@ -648,13 +704,9 @@ export default function ImageTools() {
     </Fragment>
   </section>
 
-  return <section className="page page--wide image-tools"
+  return <section className="image-tools"
     onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void upload(e.dataTransfer.files) }}>
-    <header className="page-header">
-      <div>
-        <h1 className="page__title">图片处理</h1>
-        <p className="page__subtitle">压缩、调尺寸、转格式在浏览器内完成。{isLocalMode ? '原图保存在当前浏览器。' : '原图保存在当前登录账号。'}</p>
-      </div>
+    <div className="it-gallery-toolbar">
       <div className="it-head-actions">
         {entries?.length ? <button type="button" className="ghost-button" onClick={() => { setSelecting(v => !v); setSelected(new Set()) }}>{selecting ? '取消选择' : '选择'}</button> : null}
         <label className="it-upload primary-button">
@@ -663,7 +715,7 @@ export default function ImageTools() {
             onChange={e => { void upload(e.target.files); e.target.value = '' }} />
         </label>
       </div>
-    </header>
+    </div>
     {error && <p className="it-error" role="alert">{error}</p>}
     {listError && <p className="it-error" role="alert">{listError}</p>}
     {selecting && <div className="it-batch">

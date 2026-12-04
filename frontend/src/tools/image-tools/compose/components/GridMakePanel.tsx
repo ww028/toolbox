@@ -1,0 +1,247 @@
+import { useEffect, useRef, useState } from 'react'
+import { downloadBlob } from '@/lib/download'
+import { composeNineGrid, loadComposeImage, type ComposeImage } from '../utils'
+import ImagePick from './ImagePick'
+
+const GAPS = [0, 8, 16, 24]
+const SIZES = [512, 1024, 1536]
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+export default function GridMakePanel() {
+  const [items, setItems] = useState<ComposeImage[]>([])
+  const [cellSize, setCellSize] = useState('1024')
+  const [gap, setGap] = useState(16)
+  const [background, setBackground] = useState('#ffffff')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [result, setResult] = useState<{ url: string; width: number; height: number; size: number; blob: Blob } | null>(null)
+  const urlsRef = useRef<string[]>([])
+  const resultRef = useRef('')
+
+  useEffect(() => {
+    urlsRef.current = items.map((item) => item.url)
+  }, [items])
+
+  useEffect(() => {
+    resultRef.current = result?.url ?? ''
+  }, [result])
+
+  useEffect(() => {
+    return () => {
+      urlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+      if (resultRef.current) URL.revokeObjectURL(resultRef.current)
+    }
+  }, [])
+
+  function resetResult() {
+    if (resultRef.current) {
+      URL.revokeObjectURL(resultRef.current)
+      resultRef.current = ''
+    }
+    setResult(null)
+  }
+
+  const addFiles = async (files: File[]) => {
+    if (items.length >= 9) {
+      setError('九宫格最多 9 张图片，请先移除再添加')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const remaining = 9 - items.length
+      const accepted = files.slice(0, remaining)
+      if (files.length > remaining) {
+        setError(`一次最多 9 张，已忽略多余的 ${files.length - remaining} 张`)
+      }
+      const next: ComposeImage[] = []
+      for (const file of accepted) {
+        try {
+          next.push(await loadComposeImage(file))
+        } catch {
+          setError(`「${file.name}」读取失败，已跳过`)
+        }
+      }
+      if (next.length > 0) {
+        setItems((current) => [...current, ...next])
+        resetResult()
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '图片读取失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = (id: string) => {
+    setItems((current) => {
+      const target = current.find((item) => item.id === id)
+      if (target) URL.revokeObjectURL(target.url)
+      return current.filter((item) => item.id !== id)
+    })
+    resetResult()
+  }
+
+  const generate = async () => {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const next = await composeNineGrid(items, Number(cellSize), gap, background)
+      if (resultRef.current) URL.revokeObjectURL(resultRef.current)
+      const url = URL.createObjectURL(next.blob)
+      resultRef.current = url
+      setResult({ url, width: next.width, height: next.height, size: next.blob.size, blob: next.blob })
+      setNotice(items.length === 9 ? '九宫格已生成' : `已生成，空位使用背景色填充（${9 - items.length} 格）`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '生成失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const clearAll = () => {
+    items.forEach((item) => URL.revokeObjectURL(item.url))
+    setItems([])
+    resetResult()
+    setError('')
+    setNotice('')
+  }
+
+  return (
+    <section className="ic-panel">
+      <header className="ic-head">
+        <div>
+          <h2 className="ic-title">九宫格拼图</h2>
+          <p className="ic-desc">
+            按选择顺序把 1–9 张图片填入 3×3 格子；每张居中裁剪成正方形，不拉伸。不足 9 张时空位用背景色填充。
+          </p>
+        </div>
+      </header>
+
+      <ImagePick
+        multiple
+        label="选择 1–9 张图片"
+        hint="按选择顺序从左到右、从上到下排列"
+        disabled={busy || items.length >= 9}
+        onFiles={(files) => void addFiles(files)}
+      />
+
+      {error && <p className="ic-notice is-error">{error}</p>}
+      {notice && <p className="ic-notice is-ok">{notice}</p>}
+      {busy && <p className="ic-hint">正在处理…</p>}
+
+      {items.length > 0 && (
+        <>
+          <div className="ic-summary">已选择 {items.length} / 9 张</div>
+          <div className="ic-make-grid">
+            {Array.from({ length: 9 }, (_, index) => {
+              const item = items[index]
+              return (
+                <div key={item?.id ?? `empty-${index}`} className={`ic-make-cell${item ? ' has-image' : ''}`}>
+                  {item ? (
+                    <>
+                      <img src={item.url} alt={item.file.name} />
+                      <span className="ic-make-cell__no">{index + 1}</span>
+                      <button
+                        type="button"
+                        className="ic-make-cell__remove"
+                        aria-label={`移除第 ${index + 1} 格`}
+                        disabled={busy}
+                        onClick={() => remove(item.id)}
+                      >
+                        ×
+                      </button>
+                    </>
+                  ) : (
+                    <span className="ic-make-cell__empty">{index + 1}</span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="ic-options">
+            <div className="ic-option-row">
+              <span className="ic-option-label">格子边长</span>
+              <div className="ic-pills" role="group" aria-label="格子边长">
+                {SIZES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`ic-pill${Number(cellSize) === value ? ' is-active' : ''}`}
+                    onClick={() => { setCellSize(String(value)); resetResult() }}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+              <input
+                className="ic-input"
+                type="number"
+                min={64}
+                max={2048}
+                value={cellSize}
+                aria-label="自定义格子边长"
+                onChange={(event) => { setCellSize(event.target.value); resetResult() }}
+              />
+            </div>
+            <div className="ic-option-row">
+              <span className="ic-option-label">间距</span>
+              <div className="ic-pills" role="group" aria-label="间距">
+                {GAPS.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`ic-pill${gap === value ? ' is-active' : ''}`}
+                    onClick={() => { setGap(value); resetResult() }}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="ic-option-row">
+              <label className="ic-option-label" htmlFor="ic-grid-bg">背景色</label>
+              <input
+                id="ic-grid-bg"
+                type="color"
+                value={background}
+                onChange={(event) => { setBackground(event.target.value); resetResult() }}
+              />
+              <span className="ic-hint">空位与格子间距都使用这个颜色</span>
+            </div>
+          </div>
+
+          <div className="ic-actions">
+            <button type="button" className="primary-button" disabled={busy || items.length === 0} onClick={() => void generate()}>
+              {busy ? '处理中…' : '生成九宫格'}
+            </button>
+            <button type="button" className="ghost-button" disabled={busy} onClick={clearAll}>
+              清空
+            </button>
+          </div>
+
+          {result && (
+            <div className="ic-result">
+              <img src={result.url} alt="九宫格预览" />
+              <div className="ic-result__meta">
+                {result.width} × {result.height} px · {formatBytes(result.size)}
+                <button type="button" className="ghost-button" onClick={() => downloadBlob(result.blob, 'nine-grid.png')}>
+                  下载 PNG
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

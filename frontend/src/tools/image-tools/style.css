@@ -1,5 +1,20 @@
+.image-tools-shell { max-width: none; width: 100%; }
 .image-tools { max-width: 1180px; }
 .image-tools .page-header { align-items: center; }
+.it-tab-layout { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.it-subnav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.it-subnav__item { text-align: left; padding: 9px 12px; border-radius: var(--radius-md); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.it-subnav__item:hover { background: rgba(128, 128, 128, 0.08); }
+.it-subnav__item.is-active { background: var(--color-bg-subtle); color: var(--color-text); font-weight: 500; }
+.it-tab-content { min-width: 0; }
+.it-tab-content .image-tools { max-width: none; }
+.it-gallery-toolbar { display: flex; justify-content: flex-end; margin-bottom: var(--space-3); }
+
+@media (max-width: 900px) {
+  .it-tab-layout { grid-template-columns: 1fr; }
+  .it-subnav { position: static; flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .it-subnav__item { white-space: nowrap; }
+}
 
 /* 上传入口：label 承载按钮外观，原生 file input 透明覆盖，保留键盘可达性 */
 .it-upload { position: relative; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; white-space: nowrap; user-select: none; }
