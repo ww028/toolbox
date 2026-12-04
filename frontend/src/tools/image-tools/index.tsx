@@ -427,7 +427,7 @@ const IMAGE_TABS = [
   { id: 'process', label: '图片处理' },
   { id: 'long', label: '长图拼接' },
   { id: 'grid', label: '九宫格切图' },
-  { id: 'grid-make', label: '九宫格拼图' },
+  { id: 'grid-make', label: '多图拼图' },
 ] as const
 
 type ImageTabId = (typeof IMAGE_TABS)[number]['id']
@@ -443,7 +443,7 @@ export default function ImageToolsPage() {
         <div>
           <h1 className="page__title">图片处理</h1>
           <p className="page__subtitle">
-            压缩、调尺寸、转格式、长图拼接与九宫格切图/拼图，全部在浏览器内完成。
+            压缩、调尺寸、转格式、长图拼接与九宫格切图/多图拼图，全部在浏览器内完成。
             {isLocalMode ? '原图保存在当前浏览器。' : '原图保存在当前登录账号。'}
           </p>
         </div>

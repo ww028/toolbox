@@ -173,48 +173,72 @@ export async function zipTiles(tiles: GridTile[]): Promise<Blob> {
 }
 
 /**
- * 把最多 9 张图片按选择顺序填入 3×3 九宫格。
- * 每张图居中裁剪成正方形后绘制，避免拉伸；不足 9 张时用背景色填充空位。
+ * 按行分布把 2–9 张图拼成一张图。
+ * counts 例如 [3,2] 表示第一行 3 张、第二行 2 张；每行图片等宽铺满，
+ * 每张图按目标格子的宽高比居中裁剪，避免拉伸。
  */
-export async function composeNineGrid(
+export async function composeCollage(
   images: ComposeImage[],
+  counts: number[],
   cellSize: number,
   gap: number,
   background: string,
 ): Promise<LongImageResult> {
-  if (images.length === 0) throw new Error('至少选择一张图片')
-  if (images.length > 9) throw new Error('九宫格最多 9 张图片')
+  if (images.length < 2) throw new Error('至少选择 2 张图片')
+  if (images.length > 9) throw new Error('多图拼图最多 9 张图片')
   if (!(cellSize > 0) || !Number.isSafeInteger(cellSize)) throw new Error('格子边长必须是正整数')
   if (gap < 0) throw new Error('间距不能为负数')
+  if (counts.length === 0 || counts.some((count) => count <= 0 || !Number.isInteger(count))) {
+    throw new Error('拼接方案不正确')
+  }
+  if (counts.reduce((sum, count) => sum + count, 0) !== images.length) {
+    throw new Error('拼接方案与图片数量不匹配')
+  }
 
-  const side = cellSize * 3 + gap * 2
-  if (side > MAX_SIDE || side * side > MAX_PIXELS) {
-    throw new Error('生成的九宫格像素过大，请降低格子边长')
+  const cols = Math.max(...counts)
+  const rowCount = counts.length
+  const width = cols * cellSize + (cols - 1) * gap
+  const height = rowCount * cellSize + (rowCount - 1) * gap
+  if (width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS) {
+    throw new Error('拼接后的像素过大，请降低格子边长或换一个方案')
   }
 
   const canvas = document.createElement('canvas')
-  canvas.width = side
-  canvas.height = side
+  canvas.width = width
+  canvas.height = height
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('无法创建画布')
   ctx.fillStyle = background
-  ctx.fillRect(0, 0, side, side)
+  ctx.fillRect(0, 0, width, height)
   ctx.imageSmoothingQuality = 'high'
 
-  images.forEach((item, index) => {
-    const row = Math.floor(index / 3)
-    const column = index % 3
-    const sourceSide = Math.min(item.width, item.height)
-    const sx = (item.width - sourceSide) / 2
-    const sy = (item.height - sourceSide) / 2
-    ctx.drawImage(
-      item.image,
-      sx, sy, sourceSide, sourceSide,
-      column * (cellSize + gap), row * (cellSize + gap), cellSize, cellSize,
-    )
+  let index = 0
+  counts.forEach((count, row) => {
+    const cellWidth = (width - (count - 1) * gap) / count
+    const y = row * (cellSize + gap)
+    for (let column = 0; column < count; column += 1) {
+      const item = images[index]
+      index += 1
+      const targetRatio = cellWidth / cellSize
+      const sourceRatio = item.width / item.height
+      let sourceWidth = item.width
+      let sourceHeight = item.height
+      if (sourceRatio > targetRatio) {
+        sourceWidth = item.height * targetRatio
+      } else {
+        sourceHeight = item.width / targetRatio
+      }
+      const sx = (item.width - sourceWidth) / 2
+      const sy = (item.height - sourceHeight) / 2
+      ctx.drawImage(
+        item.image,
+        sx, sy, sourceWidth, sourceHeight,
+        column * (cellWidth + gap), y, cellWidth, cellSize,
+      )
+    }
   })
 
   const blob = await canvasToBlob(canvas)
   canvas.width = canvas.height = 0
-  return { blob, width: side, height: side }
+  return { blob, width, height }
 }

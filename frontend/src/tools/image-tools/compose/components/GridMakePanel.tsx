@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadBlob } from '@/lib/download'
-import { composeNineGrid, loadComposeImage, type ComposeImage } from '../utils'
+import { composeCollage, loadComposeImage, type ComposeImage } from '../utils'
+import { layoutsFor } from '../layouts'
 import ImagePick from './ImagePick'
 
 const GAPS = [0, 8, 16, 24]
@@ -14,6 +15,7 @@ function formatBytes(bytes: number): string {
 
 export default function GridMakePanel() {
   const [items, setItems] = useState<ComposeImage[]>([])
+  const [layoutId, setLayoutId] = useState('')
   const [cellSize, setCellSize] = useState('1024')
   const [gap, setGap] = useState(16)
   const [background, setBackground] = useState('#ffffff')
@@ -23,6 +25,9 @@ export default function GridMakePanel() {
   const [result, setResult] = useState<{ url: string; width: number; height: number; size: number; blob: Blob } | null>(null)
   const urlsRef = useRef<string[]>([])
   const resultRef = useRef('')
+
+  const layouts = layoutsFor(items.length)
+  const layout = layouts.find((item) => item.id === layoutId) ?? layouts[0]
 
   useEffect(() => {
     urlsRef.current = items.map((item) => item.url)
@@ -49,7 +54,7 @@ export default function GridMakePanel() {
 
   const addFiles = async (files: File[]) => {
     if (items.length >= 9) {
-      setError('九宫格最多 9 张图片，请先移除再添加')
+      setError('多图拼图最多 9 张图片，请先移除再添加')
       return
     }
     setBusy(true)
@@ -90,16 +95,17 @@ export default function GridMakePanel() {
   }
 
   const generate = async () => {
+    if (!layout) return
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      const next = await composeNineGrid(items, Number(cellSize), gap, background)
+      const next = await composeCollage(items, layout.counts, Number(cellSize), gap, background)
       if (resultRef.current) URL.revokeObjectURL(resultRef.current)
       const url = URL.createObjectURL(next.blob)
       resultRef.current = url
       setResult({ url, width: next.width, height: next.height, size: next.blob.size, blob: next.blob })
-      setNotice(items.length === 9 ? '九宫格已生成' : `已生成，空位使用背景色填充（${9 - items.length} 格）`)
+      setNotice(`已按「${layout.name}」生成`)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '生成失败')
     } finally {
@@ -110,6 +116,7 @@ export default function GridMakePanel() {
   const clearAll = () => {
     items.forEach((item) => URL.revokeObjectURL(item.url))
     setItems([])
+    setLayoutId('')
     resetResult()
     setError('')
     setNotice('')
@@ -119,17 +126,17 @@ export default function GridMakePanel() {
     <section className="ic-panel">
       <header className="ic-head">
         <div>
-          <h2 className="ic-title">九宫格拼图</h2>
+          <h2 className="ic-title">多图拼图</h2>
           <p className="ic-desc">
-            按选择顺序把 1–9 张图片填入 3×3 格子；每张居中裁剪成正方形，不拉伸。不足 9 张时空位用背景色填充。
+            选择 2–9 张图片，再挑一个拼接方案。每张图按目标格子居中裁剪，不拉伸；九宫格只是其中一种方案。
           </p>
         </div>
       </header>
 
       <ImagePick
         multiple
-        label="选择 1–9 张图片"
-        hint="按选择顺序从左到右、从上到下排列"
+        label="选择 2–9 张图片"
+        hint="按选择顺序从左到右、从上到下填入方案"
         disabled={busy || items.length >= 9}
         onFiles={(files) => void addFiles(files)}
       />
@@ -167,6 +174,38 @@ export default function GridMakePanel() {
               )
             })}
           </div>
+
+          {items.length === 1 && (
+            <p className="ic-hint">再选择 1 张图片，就能从 2 张图的拼接方案开始选择。</p>
+          )}
+
+          {layouts.length > 0 && layout && (
+            <div className="ic-layout-section">
+              <span className="ic-option-label">拼接方案</span>
+              <div className="ic-layouts" role="group" aria-label="拼接方案">
+                {layouts.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    className={`ic-layout${layout.id === option.id ? ' is-active' : ''}`}
+                    aria-pressed={layout.id === option.id}
+                    disabled={busy}
+                    onClick={() => { setLayoutId(option.id); resetResult() }}
+                  >
+                    <span className="ic-layout__preview" aria-hidden>
+                      {option.counts.map((count, row) => (
+                        <span key={row} className="ic-layout__row">
+                          {Array.from({ length: count }, (_, column) => <i key={column} />)}
+                        </span>
+                      ))}
+                    </span>
+                    <span className="ic-layout__name">{option.name}</span>
+                    <span className="ic-layout__count">{option.counts.join(' + ')}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="ic-options">
             <div className="ic-option-row">
@@ -216,13 +255,13 @@ export default function GridMakePanel() {
                 value={background}
                 onChange={(event) => { setBackground(event.target.value); resetResult() }}
               />
-              <span className="ic-hint">空位与格子间距都使用这个颜色</span>
+              <span className="ic-hint">裁剪后的边角与格子间距使用这个颜色</span>
             </div>
           </div>
 
           <div className="ic-actions">
-            <button type="button" className="primary-button" disabled={busy || items.length === 0} onClick={() => void generate()}>
-              {busy ? '处理中…' : '生成九宫格'}
+            <button type="button" className="primary-button" disabled={busy || items.length < 2 || !layout} onClick={() => void generate()}>
+              {busy ? '处理中…' : '生成拼图'}
             </button>
             <button type="button" className="ghost-button" disabled={busy} onClick={clearAll}>
               清空
@@ -231,10 +270,10 @@ export default function GridMakePanel() {
 
           {result && (
             <div className="ic-result">
-              <img src={result.url} alt="九宫格预览" />
+              <img src={result.url} alt="拼图预览" />
               <div className="ic-result__meta">
                 {result.width} × {result.height} px · {formatBytes(result.size)}
-                <button type="button" className="ghost-button" onClick={() => downloadBlob(result.blob, 'nine-grid.png')}>
+                <button type="button" className="ghost-button" onClick={() => downloadBlob(result.blob, 'collage.png')}>
                   下载 PNG
                 </button>
               </div>

@@ -26,7 +26,7 @@
 | 2 | PDF 工具箱 | `/tools/pdf-tools` | 双版 | 已完成 |
 | 3 | ZIP 工具 | `/tools/archive-tools` | 双版 | 已完成 |
 | 4 | Markdown 增强 | `/tools/markdown-reader` | 双版 | 已完成 |
-| 5 | 图片工具增强 | `/tools/image-tools`（含长图、九宫格切图/拼图分类） | 双版 | 已完成 |
+| 5 | 图片工具增强 | `/tools/image-tools`（含长图拼接、九宫格切图与 2–9 张多图拼图） | 双版 | 已完成 |
 | 6 | 二维码工具 | `/tools/qr-tools` | 双版 | 已完成 |
 | 7 | 电子书增强 | `/tools/ebook-reader` | 双版 | 已完成 |
 | 8 | 表格工具 | `/tools/sheet-tools` | 双版 | 已完成 |

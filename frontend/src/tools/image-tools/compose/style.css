@@ -361,7 +361,77 @@
 .ic-grid-line--h1 { top: 33.333%; }
 .ic-grid-line--h2 { top: 66.666%; }
 
-/* ---------- 九宫格拼图 ---------- */
+/* ---------- 多图拼图 ---------- */
+.ic-layout-section {
+  margin-top: var(--space-4);
+}
+
+.ic-layouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: var(--space-2);
+}
+
+.ic-layout {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg);
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.ic-layout:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.ic-layout.is-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.ic-layout__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 34px;
+  padding: 2px 0;
+}
+
+.ic-layout__row {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-height: 3px;
+}
+
+.ic-layout__row i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--color-text-tertiary);
+  opacity: 0.35;
+}
+
+.ic-layout.is-active .ic-layout__row i {
+  background: var(--color-accent);
+  opacity: 0.6;
+}
+
+.ic-layout__name {
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.ic-layout__count {
+  font-size: 10px;
+  color: var(--color-text-tertiary);
+}
+
 .ic-make-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
