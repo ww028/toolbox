@@ -187,7 +187,12 @@ function TransferWorkspace() {
           if (dropped) pickFile(dropped)
         }}
       >
-        <div className={`transfer-drop${dragging ? ' is-dragging' : ''}${uploading ? ' is-busy' : ''}`}>
+        <div
+          className={`transfer-drop${dragging ? ' is-dragging' : ''}${uploading ? ' is-busy' : ''}`}
+          onClick={() => {
+            if (!uploading) inputRef.current?.click()
+          }}
+        >
           {file ? (
             <>
               <div className="transfer-drop__name">{file.name}</div>
@@ -210,6 +215,9 @@ function TransferWorkspace() {
               if (selected) pickFile(selected)
             }}
           />
+          <button type="button" className="ghost-button transfer-drop__trigger" disabled={uploading}>
+            选择文件
+          </button>
         </div>
 
         <div className="transfer-expiry">

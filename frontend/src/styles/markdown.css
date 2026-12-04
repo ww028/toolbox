@@ -886,3 +886,10 @@ body.reader-wysiwyg {
     border-radius: 0;
   }
 }
+
+@media (max-width: 860px) {
+  /* 移动端主区顶部内边距为 16px，吸顶从滚动容器顶端开始，避免工具条藏到顶栏下方 */
+  .reader-toolbar {
+    top: 0;
+  }
+}

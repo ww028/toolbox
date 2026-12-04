@@ -54,6 +54,7 @@ button {
   align-items: center;
   gap: var(--space-2);
   font-weight: 600;
+  color: var(--color-text);
   margin-bottom: var(--space-5);
 }
 
@@ -728,4 +729,112 @@ button {
 .share-state__hint {
   color: var(--color-text-muted);
   font-size: 14px;
+}
+
+/* ---------- 移动端布局 ---------- */
+.app-topbar,
+.app-nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .app-shell {
+    flex-direction: column;
+  }
+
+  .app-topbar {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex: 0 0 auto;
+    height: 56px;
+    padding: 0 var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .app-brand--topbar {
+    margin-bottom: 0;
+  }
+
+  .app-topbar__toggle {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -8px;
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+  }
+
+  .app-topbar__toggle:hover {
+    background: var(--color-bg-subtle);
+  }
+
+  .app-shell.is-nav-open .app-main {
+    overflow: hidden;
+  }
+
+  .app-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    width: min(280px, 82vw);
+    height: 100%;
+    padding: var(--space-4);
+    overflow-y: auto;
+    border-right: 1px solid var(--color-border);
+    background: var(--color-bg-subtle);
+    box-shadow: 0 0 32px rgb(0 0 0 / 18%);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0.2s;
+  }
+
+  .app-shell.is-nav-open .app-sidebar {
+    transform: none;
+    visibility: visible;
+  }
+
+  .app-nav-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: block;
+    background: rgb(0 0 0 / 40%);
+  }
+
+  .app-nav__item {
+    padding: 12px 14px;
+    font-size: var(--text-base);
+  }
+
+  .app-main {
+    width: 100%;
+    padding: var(--space-4) var(--space-4) 48px;
+  }
+
+  /* 触控目标：按钮至少 40px 高，复选框/单选框 20px */
+  .app-shell button {
+    min-height: 40px;
+  }
+
+  .app-shell input[type='checkbox'],
+  .app-shell input[type='radio'] {
+    width: 20px;
+    height: 20px;
+  }
+
+  /* 16px 避免 iOS Safari 聚焦时自动放大页面 */
+  .app-shell input:not([type='checkbox']):not([type='radio']):not([type='color']),
+  .app-shell textarea,
+  .app-shell select,
+  .login-form__input {
+    font-size: 16px;
+  }
 }

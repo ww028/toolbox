@@ -202,7 +202,7 @@
 
 .qr-preview canvas {
   display: block;
-  width: min(100%, 320px);
+  max-width: 100%;
   height: auto;
 }
 

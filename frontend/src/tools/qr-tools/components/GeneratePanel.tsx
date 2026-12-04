@@ -42,6 +42,8 @@ export default function GeneratePanel() {
         color: { dark, light },
       })
         .then(() => {
+          canvas.style.width = ''
+          canvas.style.height = ''
           setReady(true)
           setError('')
         })

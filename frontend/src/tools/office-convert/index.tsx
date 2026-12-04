@@ -135,7 +135,12 @@ function ConvertWorkspace() {
           if (dropped) selectFile(dropped)
         }}
       >
-        <div className={`office-drop${dragging ? ' is-dragging' : ''}${converting ? ' is-busy' : ''}`}>
+        <div
+          className={`office-drop${dragging ? ' is-dragging' : ''}${converting ? ' is-busy' : ''}`}
+          onClick={() => {
+            if (!converting) inputRef.current?.click()
+          }}
+        >
           {file ? (
             <>
               <div className="office-drop__name">{file.name}</div>
@@ -159,6 +164,9 @@ function ConvertWorkspace() {
               if (selected) selectFile(selected)
             }}
           />
+          <button type="button" className="ghost-button office-drop__trigger" disabled={converting}>
+            选择文件
+          </button>
         </div>
 
         {file && target && (

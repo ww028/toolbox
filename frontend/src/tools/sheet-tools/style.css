@@ -219,13 +219,21 @@
     padding: var(--space-4);
   }
 
+  .sheet-toolbar {
+    gap: 10px;
+  }
+
   .sheet-file {
     width: 100%;
     margin-right: 0;
   }
 
+  .sheet-field--search {
+    flex: 1 1 160px;
+  }
+
   .sheet-field--search input {
-    width: 140px;
+    width: 100%;
   }
 
   .sheet-table td {
