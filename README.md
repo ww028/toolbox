@@ -228,11 +228,13 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `PORT` | `18080` | 监听端口 |
+| `LISTEN` | `0.0.0.0` | 监听地址；放在 nginx 后面时设成 `127.0.0.1`，别让端口直接暴露 |
 | `MYSQL_DSN` | `root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local` | 连接串 |
 | `MAX_UPLOAD_MB` | `10` | Markdown / 图片等原图上传的单文件大小上限 |
 | `TRANSFER_MAX_MB` | `200` | 文件中转站单文件大小上限 |
 | `TRANSFER_DIR` | `./data/transfers` | 中转站文件落盘目录，部署时建议指向独立数据盘 |
 | `DEFAULT_QUOTA_MB` | `200` | 每个账号的默认存储配额；后台可对单个账号覆盖 |
+| `MIN_FREE_DISK_MB` | `2048` | 剩余空间低于此值时拒绝上传；与别的服务共用磁盘时必设，避免把整台机器写满 |
 | `OFFICE_WORKER_URL` | 空 | Office 转换 Worker 地址，如 `http://127.0.0.1:18771`；为空时转换接口返回 503 |
 | `CONVERT_MAX_MB` | `50` | Office 转换单文件大小上限 |
 
@@ -244,10 +246,12 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 | `AUTH_UID_SALT` | 无 | 由邮箱派生账号 ID 的盐；**必须长期固定**，换了等于账号对不上 |
 | `AUTH_SESSION_DAYS` | `30` | 登录态有效期（天） |
 | `AUTH_CODE_TTL_SECONDS` | `600` | 验证码有效期（秒） |
-| `AUTH_ALLOWED_EMAILS` | 空 | 逗号分隔的白名单，空表示不限制；自托管建议填上 |
+| `AUTH_ALLOWED_EMAILS` | 空 | 逗号分隔的白名单，空表示不限制（与后台维护的名单取并集）；自托管建议填上 |
 | `ADMIN_EMAILS` | 空 | 逗号分隔的管理员邮箱；命中的邮箱登录时自动获得后台权限，删掉不会自动撤权 |
 | `AUTH_EMAIL_PROVIDER` | `resend` | 发信方式：`resend` / `dev`（只打日志） |
 | `RESEND_API_KEY` / `AUTH_EMAIL_FROM` | 无 | Resend 凭据与发件地址，如 `Toolbox <login@send.example.com>` |
+
+登录白名单有两处来源，取并集：`AUTH_ALLOWED_EMAILS`（部署时写死）与后台 `/admin` 页面维护的表（可加精确邮箱，也可加整个域名，如 `example.com` 放行该域所有地址）。两处都为空时不限制注册，适合单人自用。`ADMIN_EMAILS` 命中的邮箱登录时会自动提权成管理员。
 | `AUTH_COOKIE_SECURE` | `0` | 走 HTTPS 时设为 `1` |
 | `AUTH_DEV_LOGIN` | `0` | `1` 时登录页出现「跳过验证码」入口，仅本地联调使用 |
 | `AUTH_DEV_CODE` | `0` | `1` 时把验证码写服务端日志 |

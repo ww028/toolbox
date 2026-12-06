@@ -958,3 +958,104 @@ button {
     padding: var(--space-4);
   }
 }
+
+/* ---- 管理后台：登录白名单 ---- */
+
+.admin-block {
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border-light);
+}
+
+.admin-block__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.admin-block__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.admin-block__badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-secondary);
+}
+
+.admin-block__badge[data-state='on'] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.admin-block__hint {
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.allow-add {
+  display: flex;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.allow-add .search-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.allow-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.allow-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.allow-row__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.allow-row__note {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--color-text-tertiary);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.allow-tag {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border-light);
+}
+
+.allow-tag[data-kind='domain'] {
+  color: var(--color-accent);
+  border-color: var(--color-accent-soft);
+  background: var(--color-accent-soft);
+}

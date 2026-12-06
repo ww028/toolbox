@@ -31,6 +31,9 @@ func (s *Server) listImages(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": page, "pageSize": pageSize})
 }
 func (s *Server) addImage(w http.ResponseWriter, r *http.Request) {
+	if !s.diskGuard(w) {
+		return
+	}
 	name := strings.TrimSpace(r.URL.Query().Get("filename"))
 	if name == "" || utf8.RuneCountInString(name) > 255 {
 		writeError(w, 400, "invalid_argument", "文件名无效")
@@ -164,6 +167,9 @@ func (s *Server) listImageVersions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) addImageVersion(w http.ResponseWriter, r *http.Request) {
+	if !s.diskGuard(w) {
+		return
+	}
 	id, ok := parseID(w, r)
 	if !ok {
 		return

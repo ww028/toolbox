@@ -58,6 +58,9 @@ func (s *Server) transferEnabled(w http.ResponseWriter) bool {
 }
 
 func (s *Server) createTransfer(w http.ResponseWriter, r *http.Request) {
+	if !s.diskGuard(w) {
+		return
+	}
 	if !s.transferEnabled(w) {
 		return
 	}

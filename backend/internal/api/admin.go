@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/ww028/toolbox/backend/internal/store"
@@ -121,4 +122,92 @@ func (s *Server) adminPatchAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, usage)
+}
+
+// ---- 登录白名单 ----
+
+var (
+	allowEmailPattern  = regexp.MustCompile(`^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$`)
+	allowDomainPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$`)
+)
+
+func (s *Server) adminListAllowlist(w http.ResponseWriter, r *http.Request) {
+	items, err := s.allowlist.ListAllowlist(r.Context())
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	envItems := []string{}
+	if s.auth != nil {
+		envItems = s.auth.AllowedEmails()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":    items,
+		"envItems": envItems,
+		"enforced": len(items) > 0 || len(envItems) > 0,
+	})
+}
+
+func (s *Server) adminAddAllowlist(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Value string `json:"value"`
+		Note  string `json:"note"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_argument", `请求体需为 {"value": "name@example.com"}`)
+		return
+	}
+
+	value := strings.ToLower(strings.TrimSpace(body.Value))
+	value = strings.TrimPrefix(value, "@")
+	note := strings.TrimSpace(body.Note)
+	if len(note) > 180 {
+		note = note[:180]
+	}
+
+	kind := "email"
+	switch {
+	case value == "":
+		writeError(w, http.StatusBadRequest, "invalid_argument", "请填写邮箱或域名")
+		return
+	case strings.Contains(value, "@"):
+		if !allowEmailPattern.MatchString(value) || len(value) > 180 {
+			writeError(w, http.StatusBadRequest, "invalid_argument", "邮箱格式不正确")
+			return
+		}
+	default:
+		kind = "domain"
+		if !allowDomainPattern.MatchString(value) || len(value) > 180 {
+			writeError(w, http.StatusBadRequest, "invalid_argument", "域名格式不正确，例如 example.com")
+			return
+		}
+	}
+
+	item, err := s.allowlist.AddAllowlist(r.Context(), value, kind, note)
+	if errors.Is(err, store.ErrDuplicate) {
+		writeError(w, http.StatusConflict, "already_exists", "这个条目已经在白名单里了")
+		return
+	}
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) adminDeleteAllowlist(w http.ResponseWriter, r *http.Request) {
+	id := parseInt(r.PathValue("id"), 0)
+	if id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "条目 ID 不合法")
+		return
+	}
+	if err := s.allowlist.DeleteAllowlist(r.Context(), int64(id)); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "条目不存在")
+			return
+		}
+		writeServerError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

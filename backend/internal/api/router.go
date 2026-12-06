@@ -32,14 +32,17 @@ type Server struct {
 	ai           *AIConfig
 	transfers    store.TransferStore
 	quota        store.QuotaStore
+	allowlist    store.AllowlistStore
 	transferDir  string
 	transferMax  int64
 	maxUpload    int64
 	maxBody      int64
 	defaultQuota int64
+	// 低于这个剩余空间就拒绝写入，保护同分区的其他站点
+	minFreeDisk int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
@@ -56,11 +59,17 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 		ai:           aiCfg,
 		transfers:    transfers,
 		quota:        quota,
+		allowlist:    allowlist,
 		transferDir:  transferDir,
 		transferMax:  transferMax,
 		maxUpload:    maxUploadBytes,
 		maxBody:      defaultMaxRequestBytes,
 		defaultQuota: defaultQuota,
+		minFreeDisk:  envMiB("MIN_FREE_DISK_MB", 2048),
+	}
+	// 白名单表接进登录校验：env 与库取并集，改完立即生效
+	if authSvc != nil && allowlist != nil {
+		authSvc.SetAllowlist(allowlist)
 	}
 
 	mux := http.NewServeMux()
@@ -95,6 +104,9 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	// 管理后台：账号列表与配额调整，仅 role=admin 可用
 	mux.HandleFunc("GET /api/v1/admin/accounts", s.requireAdmin(s.adminListAccounts))
 	mux.HandleFunc("PATCH /api/v1/admin/accounts/{uid}", s.requireAdmin(s.adminPatchAccount))
+	mux.HandleFunc("GET /api/v1/admin/allowlist", s.requireAdmin(s.adminListAllowlist))
+	mux.HandleFunc("POST /api/v1/admin/allowlist", s.requireAdmin(s.adminAddAllowlist))
+	mux.HandleFunc("DELETE /api/v1/admin/allowlist/{id}", s.requireAdmin(s.adminDeleteAllowlist))
 
 	// 文件接口全部要求登录，owner 由 Cookie 派生，库里不存明文邮箱
 	mux.HandleFunc("GET /api/v1/files", s.requireAuth(s.listFiles))
@@ -174,6 +186,9 @@ func (s *Server) listFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
+	if !s.diskGuard(w) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, s.maxBody)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var maxErr *http.MaxBytesError
@@ -330,6 +345,9 @@ func (s *Server) renameFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateContent(w http.ResponseWriter, r *http.Request) {
+	if !s.diskGuard(w) {
+		return
+	}
 	id, ok := parseID(w, r)
 	if !ok {
 		return

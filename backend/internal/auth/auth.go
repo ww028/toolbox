@@ -83,6 +83,7 @@ type Service struct {
 	devLogin     bool
 	allowed      map[string]bool
 	admins       map[string]bool
+	allow        Allowlist
 	mailer       Mailer
 
 	// DevLoginEnabled 供 /auth/me 告知前端是否展示「跳过邮箱」入口
@@ -212,6 +213,28 @@ func normalizeEmail(raw string) string {
 	return strings.ToLower(strings.TrimSpace(raw))
 }
 
+// Allowlist 是可插拔的白名单数据源（通常是数据库），让管理员在后台加人不用改 env 重启。
+//
+// 返回值 (allowed, active)：active 表示这份名单里至少有一条规则，
+// 用来区分「配了名单但没命中」和「根本没配名单」——后者按自托管默认行为放行全部。
+type Allowlist interface {
+	CheckLogin(ctx context.Context, email string) (allowed bool, active bool)
+}
+
+// SetAllowlist 装配数据库白名单；与 AUTH_ALLOWED_EMAILS 取并集，任何一边命中即放行。
+func (s *Service) SetAllowlist(a Allowlist) {
+	s.allow = a
+}
+
+// AllowedEmails 返回环境变量里的白名单，供后台展示（这部分只读，改 env 才生效）。
+func (s *Service) AllowedEmails() []string {
+	out := make([]string, 0, len(s.allowed))
+	for email := range s.allowed {
+		out = append(out, email)
+	}
+	return out
+}
+
 // UID 由邮箱派生，换 AUTH_SECRET 不影响账号数据，换 salt 会导致所有账号对不上。
 func (s *Service) UID(email string) string {
 	mac := hmac.New(sha256.New, s.uidSalt)
@@ -225,15 +248,32 @@ func (s *Service) EmailOf(raw string) (string, bool) {
 	if !emailPattern.MatchString(email) {
 		return "", false
 	}
-	if s.allowed != nil && !s.allowed[email] {
+	if !s.IsAllowed(email) {
 		return email, false
 	}
 	return email, true
 }
 
-// IsAllowed 判断邮箱是否通过白名单（未配置白名单时全部放行）。
+// IsAllowed 判断邮箱能否登录。来源有两处，取并集：
+//   - AUTH_ALLOWED_EMAILS（env，部署时定，只读）
+//   - 后台维护的白名单表（邮箱或整个域名）
+//
+// 两处都是空的时候放行全部，保持自托管的开箱即用行为。
 func (s *Service) IsAllowed(email string) bool {
-	return s.allowed == nil || s.allowed[normalizeEmail(email)]
+	email = normalizeEmail(email)
+
+	fromDB, dbActive := false, false
+	if s.allow != nil {
+		fromDB, dbActive = s.allow.CheckLogin(context.Background(), email)
+		if fromDB {
+			return true
+		}
+	}
+	if s.allowed != nil && s.allowed[email] {
+		return true
+	}
+	// 只要有任意一边配了名单，没命中就是拒绝
+	return !dbActive && s.allowed == nil
 }
 
 // IsAdmin 判断邮箱是否在 ADMIN_EMAILS 里。环境变量是唯一真相源：

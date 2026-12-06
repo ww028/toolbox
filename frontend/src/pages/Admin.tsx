@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth'
 import { formatBytes } from '@/lib/format'
-import { listAccounts, patchAccount, type AdminAccount } from '@/lib/api/admin'
+import {
+  addAllowlist,
+  deleteAllowlist,
+  listAccounts,
+  listAllowlist,
+  patchAccount,
+  type AdminAccount,
+  type AllowlistView,
+} from '@/lib/api/admin'
 
 /** 用量的颜色档位：低于 70% 正常，70~90 提醒，超过 90 告警 */
 function levelOf(used: number, quota: number): 'ok' | 'warn' | 'danger' {
@@ -22,6 +30,11 @@ export default function AdminPage() {
   const [saving, setSaving] = useState('')
   const [drafts, setDrafts] = useState<Record<string, number>>({})
 
+  const [allow, setAllow] = useState<AllowlistView | null>(null)
+  const [allowValue, setAllowValue] = useState('')
+  const [allowBusy, setAllowBusy] = useState(false)
+  const [allowError, setAllowError] = useState('')
+
   const load = useCallback(async (q: string) => {
     setLoading(true)
     setError('')
@@ -40,6 +53,48 @@ export default function AdminPage() {
   useEffect(() => {
     if (me?.role === 'admin') void load('')
   }, [me?.role, load])
+
+  const loadAllow = useCallback(async () => {
+    setAllowError('')
+    try {
+      setAllow(await listAllowlist())
+    } catch (err) {
+      setAllowError(err instanceof Error ? err.message : '白名单加载失败')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (me?.role === 'admin') void loadAllow()
+  }, [me?.role, loadAllow])
+
+  const submitAllow = async () => {
+    const value = allowValue.trim()
+    if (!value || allowBusy) return
+    setAllowBusy(true)
+    setAllowError('')
+    try {
+      await addAllowlist(value)
+      setAllowValue('')
+      await loadAllow()
+    } catch (err) {
+      setAllowError(err instanceof Error ? err.message : '添加失败')
+    } finally {
+      setAllowBusy(false)
+    }
+  }
+
+  const removeAllow = async (id: number) => {
+    setAllowBusy(true)
+    setAllowError('')
+    try {
+      await deleteAllowlist(id)
+      await loadAllow()
+    } catch (err) {
+      setAllowError(err instanceof Error ? err.message : '删除失败')
+    } finally {
+      setAllowBusy(false)
+    }
+  }
 
   const save = async (account: AdminAccount) => {
     const value = drafts[account.uid]
@@ -186,6 +241,77 @@ export default function AdminPage() {
           })}
         </div>
       )}
+
+      <section className="admin-block">
+        <div className="admin-block__head">
+          <h2 className="admin-block__title">登录白名单</h2>
+          <span className="admin-block__badge" data-state={allow?.enforced ? 'on' : 'off'}>
+            {allow?.enforced ? '已启用' : '未启用'}
+          </span>
+        </div>
+        <p className="admin-block__hint">
+          {allow?.enforced
+            ? '只有名单内的邮箱或域名能注册和登录。域名条目放行该域下所有地址，例如 example.com 覆盖 a@example.com。'
+            : '两份名单都为空时任何人都能注册。加入第一条后立即只放行名单内地址。'}
+        </p>
+
+        <div className="allow-add">
+          <input
+            className="search-input"
+            value={allowValue}
+            placeholder="name@example.com 或 example.com"
+            aria-label="要加入白名单的邮箱或域名"
+            onChange={(event) => setAllowValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void submitAllow()
+            }}
+          />
+          <button
+            type="button"
+            className="primary-button"
+            disabled={allowBusy || !allowValue.trim()}
+            onClick={() => void submitAllow()}
+          >
+            添加
+          </button>
+        </div>
+
+        {allowError && <p className="notice notice--warn">{allowError}</p>}
+
+        <div className="allow-list">
+          {(allow?.envItems ?? []).map((email) => (
+            <div key={`env-${email}`} className="allow-row">
+              <span className="allow-row__value">{email}</span>
+              <span className="allow-tag" data-kind="email">
+                邮箱
+              </span>
+              <span className="allow-row__note">环境变量 AUTH_ALLOWED_EMAILS，只读</span>
+            </div>
+          ))}
+          {(allow?.items ?? []).map((item) => (
+            <div key={item.id} className="allow-row">
+              <span className="allow-row__value">
+                {item.kind === 'domain' ? `@${item.pattern}` : item.pattern}
+              </span>
+              <span className="allow-tag" data-kind={item.kind}>
+                {item.kind === 'domain' ? '域名' : '邮箱'}
+              </span>
+              <span className="allow-row__note">{item.createdAt}</span>
+              <button
+                type="button"
+                className="link-button"
+                disabled={allowBusy}
+                onClick={() => void removeAllow(item.id)}
+              >
+                移除
+              </button>
+            </div>
+          ))}
+          {allow && allow.items.length === 0 && allow.envItems.length === 0 && (
+            <p className="empty-state">还没有任何条目</p>
+          )}
+        </div>
+      </section>
     </section>
   )
 }

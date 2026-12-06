@@ -42,3 +42,45 @@ export async function patchAccount(
   if (!res.ok) throw await parseError(res)
   return (await res.json()) as Usage
 }
+
+/** 登录白名单：邮箱精确匹配，域名匹配整域 */
+export interface AllowEntry {
+  id: number
+  pattern: string
+  kind: 'email' | 'domain'
+  note: string
+  createdAt: string
+}
+
+export interface AllowlistView {
+  items: AllowEntry[]
+  /** 环境变量 AUTH_ALLOWED_EMAILS 里的条目，只读 */
+  envItems: string[]
+  /** 是否启用了白名单；false 表示任何人都能注册 */
+  enforced: boolean
+}
+
+export async function listAllowlist(): Promise<AllowlistView> {
+  const res = await fetch(`${BASE}/admin/allowlist`, { credentials: 'same-origin' })
+  if (!res.ok) throw await parseError(res)
+  return (await res.json()) as AllowlistView
+}
+
+export async function addAllowlist(value: string, note = ''): Promise<AllowEntry> {
+  const res = await fetch(`${BASE}/admin/allowlist`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ value, note }),
+  })
+  if (!res.ok) throw await parseError(res)
+  return (await res.json()) as AllowEntry
+}
+
+export async function deleteAllowlist(id: number): Promise<void> {
+  const res = await fetch(`${BASE}/admin/allowlist/${id}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+  })
+  if (!res.ok) throw await parseError(res)
+}
