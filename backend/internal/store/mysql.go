@@ -36,7 +36,8 @@ func EnsureDatabase(dsn string) error {
 	}
 	defer db.Close()
 
-	stmt := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci",
+	// utf8mb4_unicode_ci 同时兼容 MySQL 5.7 与 8.0；8.0 专属的 utf8mb4_0900_ai_ci 在 5.7 上会直接报 Unknown collation
+	stmt := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
 		strings.ReplaceAll(cfg.DBName, "`", "``"))
 	if _, err := db.Exec(stmt); err != nil {
 		return fmt.Errorf("建库: %w", err)

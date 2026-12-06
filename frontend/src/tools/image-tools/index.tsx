@@ -6,7 +6,8 @@ import { cropFor, defaults, displaySize, options, OutputSettings, type Settings 
 import './style.css'
 import { isLocalMode } from '@/lib/repo'
 import { safeFilename } from '@/lib/download'
-import FaceTrial from './FaceTrial'
+// 老照片人脸增强暂不启用（同下），入口与依赖一并注释，避免未使用导入报错
+// import FaceTrial from './FaceTrial'
 import MetadataPanel from './MetadataPanel'
 import { library, type Entry, type Version } from './library'
 import { useSearchParams } from 'react-router-dom'
@@ -700,7 +701,10 @@ function ImageProcessWorkspace() {
         setEntry(current => current?.id === updated.id ? updated : current)
         setEntries(prev => (prev ?? []).map(p => p.id === updated.id ? updated : p))
       }} />
+      {/* 老照片人脸增强暂不启用：需要 GFPGAN ONNX 推理进程，2G 内存机器上不部署。
+          后端 FACE_AI_URL 为空时接口返回 503，入口一并隐藏。
       {!isLocalMode && <FaceTrial source={source} />}
+      */}
     </Fragment>
   </section>
 

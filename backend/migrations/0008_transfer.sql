@@ -10,4 +10,4 @@ CREATE TABLE IF NOT EXISTS transfer_file (
   UNIQUE KEY uk_transfer_token (token),
   KEY idx_transfer_owner (owner),
   KEY idx_transfer_expires (expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
