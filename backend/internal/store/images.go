@@ -18,7 +18,8 @@ type Image struct {
 }
 
 // imageVersionLimit 是单张原图保留的生成版本上限，超出后删除最旧的记录。
-const imageVersionLimit = 50
+// 单账号配额 200MB 下，50 个版本能让一张图就吃满配额，因此收紧到 10。
+const imageVersionLimit = 10
 
 // ImageVersion 是一次「生成结果」的成品快照，归属某张原图。
 type ImageVersion struct {
@@ -73,7 +74,9 @@ func (m *MySQL) AddImage(ctx context.Context, owner, name, mime string, b, thumb
 	if len(thumb) > 0 {
 		t = thumb
 	}
-	res, err := m.db.ExecContext(ctx, `INSERT INTO image_library(owner,filename,mime,original,thumb) VALUES(?,?,?,?,?)`, owner, name, mime, b, t)
+	res, err := m.db.ExecContext(ctx,
+		`INSERT INTO image_library(owner,filename,mime,bytes,original,thumb) VALUES(?,?,?,?,?,?)`,
+		owner, name, mime, len(b)+len(thumb), b, t)
 	if err != nil {
 		return Image{}, err
 	}
@@ -164,9 +167,9 @@ func (m *MySQL) ListImageVersions(ctx context.Context, owner string, imageID int
 // AddImageVersion 用 INSERT ... SELECT 同时完成归属校验：原图不属于该账号时不会写入。
 func (m *MySQL) AddImageVersion(ctx context.Context, owner string, imageID int64, filename, mime, format string, width, height int, content []byte) (ImageVersion, error) {
 	res, err := m.db.ExecContext(ctx,
-		`INSERT INTO image_version(image_id, filename, mime, format, width, height, content)
-		 SELECT id, ?, ?, ?, ?, ?, ? FROM image_library WHERE id = ? AND owner = ?`,
-		filename, mime, format, width, height, content, imageID, owner)
+		`INSERT INTO image_version(image_id, filename, mime, format, width, height, bytes, content)
+		 SELECT id, ?, ?, ?, ?, ?, ?, ? FROM image_library WHERE id = ? AND owner = ?`,
+		filename, mime, format, width, height, len(content), content, imageID, owner)
 	if err != nil {
 		return ImageVersion{}, err
 	}

@@ -57,10 +57,17 @@ func main() {
 
 	aiCfg := api.NewAIConfigFromEnv()
 
+	// 新账号的默认存储配额；已单独配额的账号不受影响
+	quotaMB := 200
+	if v, err := strconv.Atoi(os.Getenv("DEFAULT_QUOTA_MB")); err == nil && v > 0 {
+		quotaMB = v
+	}
+	defaultQuotaBytes := int64(quotaMB) << 20
+
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, aiCfg, st, transferDir, transferMaxBytes),
+		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, aiCfg, st, transferDir, transferMaxBytes, st, defaultQuotaBytes),
 		ReadHeaderTimeout: 5 * time.Second,
 		// 中转站默认允许 200 MB，慢速网络下 60 秒读不完请求体
 		ReadTimeout:  10 * time.Minute,

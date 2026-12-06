@@ -232,6 +232,7 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 | `MAX_UPLOAD_MB` | `10` | Markdown / 图片等原图上传的单文件大小上限 |
 | `TRANSFER_MAX_MB` | `200` | 文件中转站单文件大小上限 |
 | `TRANSFER_DIR` | `./data/transfers` | 中转站文件落盘目录，部署时建议指向独立数据盘 |
+| `DEFAULT_QUOTA_MB` | `200` | 每个账号的默认存储配额；后台可对单个账号覆盖 |
 | `OFFICE_WORKER_URL` | 空 | Office 转换 Worker 地址，如 `http://127.0.0.1:18771`；为空时转换接口返回 503 |
 | `CONVERT_MAX_MB` | `50` | Office 转换单文件大小上限 |
 
@@ -244,6 +245,7 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 | `AUTH_SESSION_DAYS` | `30` | 登录态有效期（天） |
 | `AUTH_CODE_TTL_SECONDS` | `600` | 验证码有效期（秒） |
 | `AUTH_ALLOWED_EMAILS` | 空 | 逗号分隔的白名单，空表示不限制；自托管建议填上 |
+| `ADMIN_EMAILS` | 空 | 逗号分隔的管理员邮箱；命中的邮箱登录时自动获得后台权限，删掉不会自动撤权 |
 | `AUTH_EMAIL_PROVIDER` | `resend` | 发信方式：`resend` / `dev`（只打日志） |
 | `RESEND_API_KEY` / `AUTH_EMAIL_FROM` | 无 | Resend 凭据与发件地址，如 `Toolbox <login@send.example.com>` |
 | `AUTH_COOKIE_SECURE` | `0` | 走 HTTPS 时设为 `1` |

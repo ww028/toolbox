@@ -3,6 +3,16 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { TOOLS } from '@/tools/registry'
 import { isLocalMode } from '@/lib/repo'
 import { useAuth } from '@/lib/auth'
+import { formatBytes } from '@/lib/format'
+import type { Usage } from '@/lib/api/auth'
+
+/** 用量配色档位，与后台列表保持一致 */
+function usageLevel(quota: Usage): 'ok' | 'warn' | 'danger' {
+  const ratio = quota.usedBytes / Math.max(1, quota.quotaBytes)
+  if (ratio >= 0.9) return 'danger'
+  if (ratio >= 0.7) return 'warn'
+  return 'ok'
+}
 
 /**
  * 全局布局：桌面为左侧工具导航 + 右侧内容区，移动端侧栏收进抽屉。
@@ -69,13 +79,37 @@ export default function DefaultLayout() {
               {tool.name}
             </NavLink>
           ))}
+          {me?.role === 'admin' && (
+            <NavLink to="/admin" className="app-nav__item app-nav__item--admin" onClick={() => setNavOpen(false)}>
+              管理后台
+            </NavLink>
+          )}
         </nav>
 
         {!isLocalMode && me?.authenticated && (
           <div className="app-account">
-            <span className="app-account__email" title={me.email}>
-              {me.email}
-            </span>
+            <div className="app-account__info">
+              <span className="app-account__email" title={me.email}>
+                {me.email}
+              </span>
+              {me.quota && (
+                <div
+                  className="app-usage"
+                  title={`文档 ${formatBytes(me.quota.documentBytes)} · 图片 ${formatBytes(me.quota.imageBytes + me.quota.versionBytes)}`}
+                >
+                  <span className="quota-bar quota-bar--slim" data-level={usageLevel(me.quota)}>
+                    <span
+                      style={{
+                        width: `${Math.min(100, Math.round((me.quota.usedBytes / Math.max(1, me.quota.quotaBytes)) * 100))}%`,
+                      }}
+                    />
+                  </span>
+                  <span className="app-usage__text">
+                    {formatBytes(me.quota.usedBytes)} / {formatBytes(me.quota.quotaBytes)}
+                  </span>
+                </div>
+              )}
+            </div>
             <button type="button" className="link-button" onClick={() => void signOut()}>
               退出
             </button>

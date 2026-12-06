@@ -143,6 +143,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, email string) {
 	} else if completed {
 		log.Printf("[auth] 首个账号 %s 完成认领，接手无主文档 %d 篇", email, claimed)
 	}
+	if s.quota != nil && s.auth.IsAdmin(email) {
+		if err := s.quota.PromoteAdmin(r.Context(), uid); err != nil {
+			log.Printf("[auth] 提升管理员失败: %v", err)
+		}
+	}
 	s.auth.SetCookie(w, email)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "email": email, "uid": uid})
 }
@@ -165,9 +170,34 @@ func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
 		"authenticated":   true,
 		"enabled":         true,
 		"devLoginEnabled": s.auth.DevLoginEnabled,
+		"role":            s.roleOf(r, user.UID),
+		"quota":           s.usageOf(r, user.UID),
 		"email":           user.Email,
 		"uid":             user.UID,
 	})
+}
+
+// roleOf / usageOf 在装配不完整时返回零值，保证 /auth/me 不会因为配额层出问题而 500。
+func (s *Server) roleOf(r *http.Request, uid string) string {
+	if s.quota == nil {
+		return "member"
+	}
+	role, err := s.quota.RoleOf(r.Context(), uid)
+	if err != nil {
+		return "member"
+	}
+	return role
+}
+
+func (s *Server) usageOf(r *http.Request, uid string) any {
+	if s.quota == nil {
+		return nil
+	}
+	u, err := s.quota.UsageOf(r.Context(), uid, s.defaultQuota)
+	if err != nil {
+		return nil
+	}
+	return u
 }
 
 func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {

@@ -53,7 +53,15 @@ func (s *Server) addImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 415, "unsupported_type", "仅支持 JPEG、PNG、WebP")
 		return
 	}
-	item, err := s.images.AddImage(r.Context(), ownerOf(r), name, mime, b, makeThumb(b, mime))
+	// 原图与缩略图都存进 image_library，配额按两者之和计
+	thumb := makeThumb(b, mime)
+	if err := s.checkQuota(r.Context(), ownerOf(r), int64(len(b)+len(thumb))); err != nil {
+		if !writeQuotaError(w, err) {
+			writeServerError(w, err)
+		}
+		return
+	}
+	item, err := s.images.AddImage(r.Context(), ownerOf(r), name, mime, b, thumb)
 	if err != nil {
 		writeServerError(w, err)
 		return
@@ -199,6 +207,13 @@ func (s *Server) addImageVersion(w http.ResponseWriter, r *http.Request) {
 		format = "webp"
 	default:
 		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "成品只能是 JPEG、PNG 或 WebP")
+		return
+	}
+
+	if err := s.checkQuota(r.Context(), ownerOf(r), int64(len(b))); err != nil {
+		if !writeQuotaError(w, err) {
+			writeServerError(w, err)
+		}
 		return
 	}
 

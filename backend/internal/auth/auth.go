@@ -82,6 +82,7 @@ type Service struct {
 	devCode      bool
 	devLogin     bool
 	allowed      map[string]bool
+	admins       map[string]bool
 	mailer       Mailer
 
 	// DevLoginEnabled 供 /auth/me 告知前端是否展示「跳过邮箱」入口
@@ -131,6 +132,7 @@ func NewFromEnv() (*Service, error) {
 		last:            make(map[string]time.Time),
 	}
 	s.allowed = parseList(os.Getenv("AUTH_ALLOWED_EMAILS"))
+	s.admins = parseList(os.Getenv("ADMIN_EMAILS"))
 	s.mailer = newMailerFromEnv(s.devCode)
 	log.Printf("[auth] enabled (letters=%s, devLogin=%v)", mailerName(s.mailer), devLogin)
 	return s, nil
@@ -232,6 +234,12 @@ func (s *Service) EmailOf(raw string) (string, bool) {
 // IsAllowed 判断邮箱是否通过白名单（未配置白名单时全部放行）。
 func (s *Service) IsAllowed(email string) bool {
 	return s.allowed == nil || s.allowed[normalizeEmail(email)]
+}
+
+// IsAdmin 判断邮箱是否在 ADMIN_EMAILS 里。环境变量是唯一真相源：
+// 登录时据此提升账号角色，从名单里删掉不会自动撤权（需要后台手动降级）。
+func (s *Service) IsAdmin(email string) bool {
+	return s.admins != nil && s.admins[normalizeEmail(email)]
 }
 
 // RequestCode 生成并发送验证码；返回重新获取的冷却秒数。

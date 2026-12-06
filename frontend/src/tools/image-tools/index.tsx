@@ -5,6 +5,7 @@ import { processImage, supportsWebp } from './process'
 import { cropFor, defaults, displaySize, options, OutputSettings, type Settings } from './settings'
 import './style.css'
 import { isLocalMode } from '@/lib/repo'
+import { useAuth } from '@/lib/auth'
 import { safeFilename } from '@/lib/download'
 // 老照片人脸增强暂不启用（同下），入口与依赖一并注释，避免未使用导入报错
 // import FaceTrial from './FaceTrial'
@@ -197,6 +198,7 @@ function SourcePreview({ source, rotate, flipX, flipY, children }: {
 }
 
 function Editor({ source, webp, entry, onSaved }: { source: Source; webp: boolean; entry: Entry | null; onSaved: (updated: Entry) => void }) {
+  const { refresh: refreshQuota } = useAuth()
   const [settings, setSettings] = useState(() => ({ ...defaults(source), ...entry?.settings }))
   const [saving, setSaving] = useState(false)
   const saved = entry?.settings && (Object.keys(settings) as (keyof Settings)[]).every(k => settings[k] === entry.settings?.[k])
@@ -246,7 +248,7 @@ function Editor({ source, webp, entry, onSaved }: { source: Source; webp: boolea
       if (entry) {
         const target = entry
         void library.addVersion(target, blob, { filename, width: opts.width, height: opts.height })
-          .then(v => { if (alive.current) setVersions(prev => [v, ...prev]) })
+          .then(v => { if (alive.current) { setVersions(prev => [v, ...prev]); void refreshQuota() } })
           .catch(e => { if (alive.current) setVersionError(`历史版本未保存：${message(e)}`) })
       }
     } catch (e) { if (!ctl.signal.aborted) setError(message(e)) }
@@ -476,6 +478,7 @@ export default function ImageToolsPage() {
 }
 
 function ImageProcessWorkspace() {
+  const { refresh: refreshQuota } = useAuth()
   const generation = useRef(0)
   const [source, setSource] = useState<Source | null>(null)
   const [entry, setEntry] = useState<Entry | null>(null)
@@ -536,6 +539,7 @@ function ImageProcessWorkspace() {
     setLoading(true)
     const added: Entry[] = []
     let failed = 0
+    let quotaNote = ''
     try {
       for (let i = 0; i < list.length; i++) {
         if (token !== generation.current) return
@@ -559,13 +563,20 @@ function ImageProcessWorkspace() {
             URL.revokeObjectURL(next.url)
             added.push(await library.add(next.file))
           }
-        } catch { failed++ }
+        } catch (e) {
+          failed++
+          // 配额超限要原样告诉用户，别混在「读取失败」里
+          const text = message(e)
+          if (text.includes('存储空间不足')) quotaNote = text
+        }
       }
       if (added.length) {
         setEntries(prev => [...added, ...(prev ?? []).filter(p => !added.some(a => a.id === p.id))])
         setTotal(t => t + added.length)
+        void refreshQuota()
       }
-      if (failed) setError(`${failed} 张图片读取失败，已跳过。`)
+      if (quotaNote) setError(quotaNote)
+      else if (failed) setError(`${failed} 张图片读取失败，已跳过。`)
     } finally {
       if (token === generation.current) { setLoading(false); setProgress('') }
     }
@@ -577,6 +588,7 @@ function ImageProcessWorkspace() {
       await library.remove(item)
       setEntries(prev => (prev ?? []).filter(p => p.id !== item.id))
       setTotal(t => Math.max(0, t - 1))
+      void refreshQuota()
     } catch (e) { setError(`删除失败：${message(e)}`) }
   }
 

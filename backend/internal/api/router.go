@@ -26,34 +26,41 @@ const (
 )
 
 type Server struct {
-	images      store.ImageStore
-	svc         *service.Service
-	auth        *auth.Service
-	ai          *AIConfig
-	transfers   store.TransferStore
-	transferDir string
-	transferMax int64
-	maxUpload   int64
-	maxBody     int64
+	images       store.ImageStore
+	svc          *service.Service
+	auth         *auth.Service
+	ai           *AIConfig
+	transfers    store.TransferStore
+	quota        store.QuotaStore
+	transferDir  string
+	transferMax  int64
+	maxUpload    int64
+	maxBody      int64
+	defaultQuota int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
 	if transferMax <= 0 {
 		transferMax = defaultTransferMaxBytes
 	}
+	if defaultQuota <= 0 {
+		defaultQuota = store.DefaultQuotaBytes
+	}
 	s := &Server{
-		images:      images,
-		svc:         svc,
-		auth:        authSvc,
-		ai:          aiCfg,
-		transfers:   transfers,
-		transferDir: transferDir,
-		transferMax: transferMax,
-		maxUpload:   maxUploadBytes,
-		maxBody:     defaultMaxRequestBytes,
+		images:       images,
+		svc:          svc,
+		auth:         authSvc,
+		ai:           aiCfg,
+		transfers:    transfers,
+		quota:        quota,
+		transferDir:  transferDir,
+		transferMax:  transferMax,
+		maxUpload:    maxUploadBytes,
+		maxBody:      defaultMaxRequestBytes,
+		defaultQuota: defaultQuota,
 	}
 
 	mux := http.NewServeMux()
@@ -81,6 +88,13 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("POST /api/v1/auth/dev-login", s.authDevLogin)
 	mux.HandleFunc("GET /api/v1/auth/me", s.authMe)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.authLogout)
+
+	// 存储配额：前端侧栏进度条与超额提示共用
+	mux.HandleFunc("GET /api/v1/quota", s.requireAuth(s.quotaInfo))
+
+	// 管理后台：账号列表与配额调整，仅 role=admin 可用
+	mux.HandleFunc("GET /api/v1/admin/accounts", s.requireAdmin(s.adminListAccounts))
+	mux.HandleFunc("PATCH /api/v1/admin/accounts/{uid}", s.requireAdmin(s.adminPatchAccount))
 
 	// 文件接口全部要求登录，owner 由 Cookie 派生，库里不存明文邮箱
 	mux.HandleFunc("GET /api/v1/files", s.requireAuth(s.listFiles))
@@ -185,11 +199,28 @@ func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	duplicated := make([]summary, 0)
 	failures := make([]map[string]string, 0)
 
+	base, err := s.baseUsage(r.Context(), ownerOf(r))
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	// pending 累计本次请求已写入的字节：库里的用量还没包含它们
+	var pending int64
+
 	for _, header := range headers {
 		data, err := s.readFilePart(header)
 		if err != nil {
 			failures = append(failures, map[string]string{
 				"filename": header.Filename, "code": "invalid_argument", "message": err.Error(),
+			})
+			continue
+		}
+
+		if base.UsedBytes+pending+int64(len(data)) > base.QuotaBytes {
+			failures = append(failures, map[string]string{
+				"filename": header.Filename,
+				"code":     "quota_exceeded",
+				"message":  (&quotaError{Used: base.UsedBytes + pending, Quota: base.QuotaBytes, Need: int64(len(data))}).Error(),
 			})
 			continue
 		}
@@ -211,6 +242,7 @@ func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if created {
+			pending += int64(doc.Size)
 			items = append(items, toSummary(*doc))
 		} else {
 			duplicated = append(duplicated, toSummary(*doc))
@@ -315,6 +347,21 @@ func (s *Server) updateContent(w http.ResponseWriter, r *http.Request) {
 	if body.BaseRevision < 0 {
 		writeError(w, http.StatusBadRequest, "invalid_argument", "baseRevision 不合法")
 		return
+	}
+
+	// 正文变大才需要预检差额；变小或持平不占额外空间
+	old, err := s.svc.Get(r.Context(), ownerOf(r), id)
+	if err != nil {
+		writeServerError(w, err)
+		return
+	}
+	if delta := int64(len(body.Content)) - int64(old.Size); delta > 0 {
+		if err := s.checkQuota(r.Context(), ownerOf(r), delta); err != nil {
+			if !writeQuotaError(w, err) {
+				writeServerError(w, err)
+			}
+			return
+		}
 	}
 
 	doc, err := s.svc.UpdateContent(r.Context(), ownerOf(r), id, body.Content, body.BaseRevision)

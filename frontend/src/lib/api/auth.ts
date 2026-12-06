@@ -1,11 +1,24 @@
 /** 登录相关接口：同源 Cookie，前端只关心结果，不保存 token */
 const BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? '/api/v1'
 
+export interface Usage {
+  quotaBytes: number
+  usedBytes: number
+  documentBytes: number
+  imageBytes: number
+  versionBytes: number
+  documentCount: number
+  imageCount: number
+  versionCount: number
+}
+
 export interface Me {
   authenticated: boolean
   enabled: boolean
   email?: string
   uid?: string
+  role?: 'admin' | 'member'
+  quota?: Usage | null
   devLoginEnabled?: boolean
 }
 

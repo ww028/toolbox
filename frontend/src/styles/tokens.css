@@ -14,6 +14,7 @@
   --color-accent: #3370ff;
   --color-accent-soft: #e1eaff;
   --color-danger: #f54a45;
+  --color-warning: #d98600;
   --color-success: #2ea121;
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
@@ -57,6 +58,7 @@
   --color-accent: #4e83fd;
   --color-accent-soft: #1f2d4d;
   --color-danger: #ff6b66;
+  --color-warning: #e0a340;
   --color-success: #4fc46a;
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4);
 }

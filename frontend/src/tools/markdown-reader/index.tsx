@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '@/lib/api/client'
+import { useAuth } from '@/lib/auth'
 import { capabilities, repo } from '@/lib/repo'
 import type { FilePage, FileSummary } from '@/lib/repo'
 import { FileTable } from './components/FileTable'
@@ -8,6 +9,7 @@ import { ShareDialog } from './components/ShareDialog'
 import { UploadZone } from './components/UploadZone'
 
 export default function MarkdownReaderPage() {
+  const { refresh: refreshQuota } = useAuth()
   const [data, setData] = useState<FilePage | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -61,6 +63,7 @@ export default function MarkdownReaderPage() {
         text: messages.join('；') || '没有可上传的文件',
       })
       await load()
+      void refreshQuota()
     } catch (err) {
       setNotice({ tone: 'warn', text: err instanceof ApiError ? err.message : '上传失败' })
     } finally {
