@@ -4,6 +4,7 @@
 # 判断标准：
 #   document.content    用户的 Markdown 正文 —— 是数据，必须备
 #   account / quota     账号与配额       —— 是数据，必须备
+#   checklist / checklist_run  出行清单与检查历史 —— 是数据，必须备
 #   image_library.*     原图 LONGBLOB    —— 是媒体，不备（体积占九成，且原图在用户手里）
 #   image_version.*     生成版本 LONGBLOB —— 派生数据，不备
 #   transfer_file.*     中转站元数据      —— 文件本身有 24h TTL，不备
@@ -111,6 +112,13 @@ fi
 # 备份里必须真的包含文档表，防止哪天参数写错静默产出空包
 if ! grep -q 'CREATE TABLE `document`' "$CHECK"; then
   echo "$(date '+%F %T') backup FAILED: 包里没有 document 表结构" >&2
+  rm -f "$OUT"
+  exit 1
+fi
+
+# 出行清单也是纯数据，必须确认表结构在备份里
+if ! grep -q 'CREATE TABLE `checklist`' "$CHECK"; then
+  echo "$(date '+%F %T') backup FAILED: 包里没有 checklist 表结构" >&2
   rm -f "$OUT"
   exit 1
 fi

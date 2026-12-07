@@ -33,6 +33,7 @@ type Server struct {
 	transfers    store.TransferStore
 	quota        store.QuotaStore
 	allowlist    store.AllowlistStore
+	checklists   store.ChecklistStore
 	transferDir  string
 	transferMax  int64
 	maxUpload    int64
@@ -42,7 +43,7 @@ type Server struct {
 	minFreeDisk int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
@@ -60,6 +61,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 		transfers:    transfers,
 		quota:        quota,
 		allowlist:    allowlist,
+		checklists:   checklists,
 		transferDir:  transferDir,
 		transferMax:  transferMax,
 		maxUpload:    maxUploadBytes,
@@ -100,6 +102,18 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 
 	// 存储配额：前端侧栏进度条与超额提示共用
 	mux.HandleFunc("GET /api/v1/quota", s.requireAuth(s.quotaInfo))
+
+	// 出行清单：全部按 owner 隔离；勾选状态与历史记录分开保存
+	mux.HandleFunc("GET /api/v1/checklists", s.requireAuth(s.listChecklists))
+	mux.HandleFunc("POST /api/v1/checklists", s.requireAuth(s.createChecklist))
+	mux.HandleFunc("GET /api/v1/checklists/{id}", s.requireAuth(s.getChecklist))
+	mux.HandleFunc("PUT /api/v1/checklists/{id}", s.requireAuth(s.updateChecklist))
+	mux.HandleFunc("DELETE /api/v1/checklists/{id}", s.requireAuth(s.deleteChecklist))
+	mux.HandleFunc("PUT /api/v1/checklists/{id}/state", s.requireAuth(s.saveChecklistState))
+	mux.HandleFunc("DELETE /api/v1/checklists/{id}/state", s.requireAuth(s.resetChecklistState))
+	mux.HandleFunc("POST /api/v1/checklists/{id}/complete", s.requireAuth(s.completeChecklist))
+	mux.HandleFunc("GET /api/v1/checklists/{id}/runs", s.requireAuth(s.listChecklistRuns))
+	mux.HandleFunc("DELETE /api/v1/checklists/{id}/runs/{runId}", s.requireAuth(s.deleteChecklistRun))
 
 	// 管理后台：账号列表与配额调整，仅 role=admin 可用
 	mux.HandleFunc("GET /api/v1/admin/accounts", s.requireAdmin(s.adminListAccounts))
