@@ -322,6 +322,19 @@ Office 转换：
 
 Word / PPT 只能转 `pdf`，PDF 只能转 `docx`；扫描件、加密文件与超限文件返回明确错误。转换 Worker 的安装与接口见 [office-worker/README.md](office-worker/README.md)。
 
+出行清单（全部要求登录，按账号隔离）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET / POST | `/checklists` | 列表 / 新建清单（分组与物品 JSON） |
+| GET / PUT / DELETE | `/checklists/{id}` | 详情 / 保存定义（`baseRevision` 乐观锁）/ 删除（连带历史） |
+| PUT / DELETE | `/checklists/{id}/state` | 保存 / 重置当前勾选状态 |
+| POST | `/checklists/{id}/complete` | 完成检查，服务端生成历史快照并清空勾选 |
+| GET | `/checklists/{id}/runs` | 历史记录列表 |
+| DELETE | `/checklists/{id}/runs/{runId}` | 删除单条历史 |
+
+纯前端版的清单与历史存 IndexedDB，可在清单库导出 / 导入单个 JSON 备份。
+
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 
 ## 目录结构
@@ -347,6 +360,7 @@ toolbox/
 - 需求：`docs/product/markdown-reader.md`
 - 技术方案：`docs/architecture/markdown-reader.md`
 - 双形态与仓储层：`docs/architecture/dual-mode.md`
+- 出行清单：`docs/architecture/packing-list.md`
 
 ## License
 
