@@ -1,5 +1,5 @@
 export type ToolStatus = 'planned' | 'building' | 'ready'
-export type ToolCategory = 'reading' | 'image' | 'file' | 'dev'
+export type ToolCategory = 'reading' | 'image' | 'file' | 'dev' | 'life'
 
 export interface ToolMeta {
   /** URL 片段，同时是 src/tools 下的目录名 */
@@ -17,6 +17,7 @@ export const CATEGORY_LABEL: Record<ToolCategory, string> = {
   image: '图片',
   file: '文件',
   dev: '开发',
+  life: '生活',
 }
 
 /**
@@ -80,6 +81,13 @@ export const TOOLS: ToolMeta[] = [
     description: '打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。',
     status: 'ready',
     category: 'reading',
+  },
+  {
+    slug: 'packing-list',
+    name: '出行清单',
+    description: '按场景维护可复用的物品清单，出行前逐项勾选并保留未带记录。',
+    status: 'ready',
+    category: 'life',
   },
   {
     slug: 'file-transfer',

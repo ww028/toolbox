@@ -61,6 +61,17 @@ const routes = [
         lazy: () => import('@/tools/ebook-reader').then(module => ({ Component: module.default })),
       },
       {
+        path: 'tools/packing-list',
+        lazy: () => import('@/tools/packing-list').then(module => ({ Component: module.default })),
+      },
+      {
+        path: 'tools/packing-list/:id',
+        lazy: () =>
+          import('@/tools/packing-list/ChecklistPage').then((module) => ({
+            Component: module.default,
+          })),
+      },
+      {
         path: 'tools/text-tools',
         lazy: () => import('@/tools/text-tools').then(module => ({ Component: module.default })),
       },

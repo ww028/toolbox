@@ -10,7 +10,7 @@ const STATUS_LABEL: Record<ToolStatus, string> = {
   ready: '可用',
 }
 
-const CATEGORIES: ToolCategory[] = ['reading', 'image', 'file', 'dev']
+const CATEGORIES: ToolCategory[] = ['reading', 'image', 'file', 'dev', 'life']
 
 export default function Home() {
   const [query, setQuery] = useState('')
