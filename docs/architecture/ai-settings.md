@@ -103,8 +103,9 @@ CREATE TABLE IF NOT EXISTS account_ai_key (
 ### AI 请求选 Key
 
 - `resolveAIKey(uid)`：有个人 Key 且解密成功时使用个人 Key；否则使用服务端 Key；都没有时返回 503 `ai_disabled`。
-- 解密失败按未设置个人 Key 处理并回退服务端 Key；没有服务端 Key 时提示重新保存个人 Key。
-- 每用户限流、并发限制与日志字段不变；日志不记录 Key、正文或书名。
+- 解密失败按未设置个人 Key 处理并回退服务端 Key；日志记录 `keySource=server_fallback`，错误提示会要求重新保存个人 Key。
+- 每用户限流、并发限制与日志字段不变；日志记录 `keySource=user|server|server_fallback`，不记录 Key、正文或书名。
+- 上游 401 按来源区分提示：个人 Key 认证失败、服务端 Key 认证失败、个人 Key 无法解密已回退；403 提示当前 Key 无权使用该模型，便于区分 Key 失效与模型权限问题。
 
 ### 页面
 
@@ -152,7 +153,8 @@ CREATE TABLE IF NOT EXISTS account_ai_key (
 
 ## 个人 Key 验证记录（2026-12-09）
 
-- 后端单测覆盖：AES-GCM 加解密往返、uid 绑定、错误密钥无法解密、个人 Key 优先于服务端 Key、无 Key 时回退、PUT/DELETE 接口、config 的 `userKeyEnabled` / `userKeySet` 字段，且响应不回显 Key。
+- 后端单测覆盖：AES-GCM 加解密往返、uid 绑定、错误密钥无法解密、个人 Key 优先于服务端 Key、无 Key 时回退、解密失败回退标记、PUT/DELETE 接口、config 的 `userKeyEnabled` / `userKeySet` 字段，且响应不回显 Key。
+- 上游认证错误已按 Key 来源区分：`user` / `server` / `server_fallback`；403 单独提示模型权限。
 - `go test ./...` 通过。
 - `pnpm typecheck`、`pnpm build:local`、`pnpm build` 通过。
 - 19421 纯前端版 `/settings/ai` 浏览器实测：标题、请求地址、模型、API Key 正常渲染，无错误；本地模式不出现「个人 API Key」分区。

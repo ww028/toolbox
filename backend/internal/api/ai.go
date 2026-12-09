@@ -199,6 +199,26 @@ func mapUpstreamError(status int) (string, string) {
 	}
 }
 
+// aiUpstreamMessage 按实际使用的 Key 来源返回更明确的认证错误。
+func aiUpstreamMessage(status int, source aiKeySource) (string, string) {
+	if status == http.StatusForbidden {
+		return "ai_forbidden", "当前 Key 无权使用该模型，请检查 Key 或模型权限"
+	}
+	code, message := mapUpstreamError(status)
+	if code != "ai_unauthorized" {
+		return code, message
+	}
+	switch source {
+	case aiKeyUser:
+		message = "个人 Key 认证失败，请到「AI 设置」检查或重新填写"
+	case aiKeyServer:
+		message = "服务端 Key 认证失败，请检查 SILICONFLOW_API_KEY 或模型权限"
+	case aiKeyServerFallback:
+		message = "个人 Key 无法解密，已回退服务端 Key；请到「AI 设置」重新保存"
+	}
+	return code, message
+}
+
 type requestIDKey struct{}
 
 func newRequestID() string {
@@ -366,12 +386,14 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	status := http.StatusOK
 	modelForLog := ""
+	keySource := aiKeyNone
 	defer func() {
-		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s",
-			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog)
+		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s keySource=%s",
+			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog, keySource)
 	}()
 
-	apiKey, hasKey := s.resolveAIKey(r)
+	apiKey, source, hasKey := s.resolveAIKey(r)
+	keySource = source
 	if !hasKey {
 		status = http.StatusServiceUnavailable
 		writeAIError(w, r, status, "ai_disabled", "AI 阅读未配置")
@@ -491,7 +513,7 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
-		code, message := mapUpstreamError(resp.StatusCode)
+		code, message := aiUpstreamMessage(resp.StatusCode, keySource)
 		status = http.StatusBadGateway
 		if code == "ai_rate_limited" {
 			status = http.StatusTooManyRequests
@@ -540,12 +562,14 @@ func (s *Server) aiChecklist(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	status := http.StatusOK
 	modelForLog := ""
+	keySource := aiKeyNone
 	defer func() {
-		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s",
-			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog)
+		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s keySource=%s",
+			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog, keySource)
 	}()
 
-	apiKey, hasKey := s.resolveAIKey(r)
+	apiKey, source, hasKey := s.resolveAIKey(r)
+	keySource = source
 	if !hasKey {
 		status = http.StatusServiceUnavailable
 		writeAIError(w, r, status, "ai_disabled", "AI 整理未配置")
@@ -652,7 +676,7 @@ func (s *Server) aiChecklist(w http.ResponseWriter, r *http.Request) {
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
-		code, message := mapUpstreamError(resp.StatusCode)
+		code, message := aiUpstreamMessage(resp.StatusCode, keySource)
 		status = http.StatusBadGateway
 		if code == "ai_rate_limited" {
 			status = http.StatusTooManyRequests

@@ -140,7 +140,7 @@ function errorText(error: AiRequestError, mode: 'local' | 'server'): string {
     case 'ai_disabled':
       return error.message || 'AI 阅读未配置'
     case 'upstream_auth':
-      return 'AI 服务认证失败，请检查服务端配置'
+      return error.message || 'AI 服务认证失败，请检查 Key 配置'
     case 'rate_limited':
       return error.retryAfter
         ? `请求过于频繁，请约 ${Math.ceil(error.retryAfter)} 秒后重试`

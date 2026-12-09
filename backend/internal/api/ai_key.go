@@ -74,30 +74,46 @@ func (c *aiKeyCipher) decrypt(uid, ciphertext, nonce string) (string, error) {
 	return string(plain), nil
 }
 
+type aiKeySource string
+
+const (
+	aiKeyNone           aiKeySource = "none"
+	aiKeyUser           aiKeySource = "user"
+	aiKeyServer         aiKeySource = "server"
+	aiKeyServerFallback aiKeySource = "server_fallback"
+)
+
 // resolveAIKey 选择本次 AI 请求使用的 Key：个人 Key 优先，其次服务端 Key。
-func (s *Server) resolveAIKey(r *http.Request) (string, bool) {
+func (s *Server) resolveAIKey(r *http.Request) (string, aiKeySource, bool) {
 	if s.ai == nil {
-		return "", false
+		return "", aiKeyNone, false
 	}
+	userKeyPresent := false
 	if s.ai.userKeyCipher != nil && s.aiKeys != nil {
 		if user, ok := userOf(r); ok {
 			record, err := s.aiKeys.GetUserAIKey(r.Context(), user.UID)
-			if err == nil && record != nil {
+			if err != nil {
+				log.Printf("[ai] load user key failed uid=%s err=%v", user.UID, err)
+			} else if record != nil {
+				userKeyPresent = true
 				key, decryptErr := s.ai.userKeyCipher.decrypt(user.UID, record.Ciphertext, record.Nonce)
-				if decryptErr == nil {
-					if trimmed := strings.TrimSpace(key); trimmed != "" {
-						return trimmed, true
-					}
+				if decryptErr != nil {
+					log.Printf("[ai] user key decrypt failed uid=%s", user.UID)
+				} else if trimmed := strings.TrimSpace(key); trimmed != "" {
+					return trimmed, aiKeyUser, true
 				}
 			}
 		}
 	}
 	if s.ai.Enabled {
 		if key := strings.TrimSpace(s.ai.APIKey); key != "" {
-			return key, true
+			if userKeyPresent {
+				return key, aiKeyServerFallback, true
+			}
+			return key, aiKeyServer, true
 		}
 	}
-	return "", false
+	return "", aiKeyNone, false
 }
 
 // putAIKey 保存当前账号的个人 Key；只返回是否已设置，不回显 Key。

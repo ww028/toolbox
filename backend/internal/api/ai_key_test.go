@@ -72,18 +72,45 @@ func TestResolveAIKeyPrefersUserKey(t *testing.T) {
 		aiKeys: &memUserAIKeyStore{record: &store.UserAIKey{Ciphertext: sealed, Nonce: nonce}},
 	}
 	request := withUser(httptest.NewRequest(http.MethodPost, "/", nil), "u1")
-	if key, ok := server.resolveAIKey(request); !ok || key != "sk-user" {
-		t.Fatalf("user key should win, got %q ok=%v", key, ok)
+	if key, source, ok := server.resolveAIKey(request); !ok || key != "sk-user" || source != aiKeyUser {
+		t.Fatalf("user key should win, got %q source=%s ok=%v", key, source, ok)
 	}
 
 	server.aiKeys = &memUserAIKeyStore{}
-	if key, ok := server.resolveAIKey(request); !ok || key != "sk-server" {
-		t.Fatalf("missing user key should fall back to server key, got %q ok=%v", key, ok)
+	if key, source, ok := server.resolveAIKey(request); !ok || key != "sk-server" || source != aiKeyServer {
+		t.Fatalf("missing user key should fall back to server key, got %q source=%s ok=%v", key, source, ok)
+	}
+
+	server.aiKeys = &memUserAIKeyStore{record: &store.UserAIKey{Ciphertext: "bad", Nonce: "bad"}}
+	if key, source, ok := server.resolveAIKey(request); !ok || key != "sk-server" || source != aiKeyServerFallback {
+		t.Fatalf("broken user key should fall back to server key, got %q source=%s ok=%v", key, source, ok)
 	}
 
 	server.ai = &AIConfig{userKeyCipher: cipher}
-	if _, ok := server.resolveAIKey(request); ok {
+	server.aiKeys = &memUserAIKeyStore{}
+	if _, _, ok := server.resolveAIKey(request); ok {
 		t.Fatal("no user key and no server key should be unavailable")
+	}
+}
+
+func TestAIUpstreamMessage(t *testing.T) {
+	cases := []struct {
+		status  int
+		source  aiKeySource
+		code    string
+		keyword string
+	}{
+		{http.StatusUnauthorized, aiKeyUser, "ai_unauthorized", "个人 Key"},
+		{http.StatusUnauthorized, aiKeyServer, "ai_unauthorized", "服务端 Key"},
+		{http.StatusUnauthorized, aiKeyServerFallback, "ai_unauthorized", "无法解密"},
+		{http.StatusForbidden, aiKeyUser, "ai_forbidden", "无权"},
+		{http.StatusTooManyRequests, aiKeyUser, "ai_rate_limited", "频繁"},
+	}
+	for _, item := range cases {
+		code, message := aiUpstreamMessage(item.status, item.source)
+		if code != item.code || !strings.Contains(message, item.keyword) {
+			t.Errorf("status %d source %s: got %q %q", item.status, item.source, code, message)
+		}
 	}
 }
 
