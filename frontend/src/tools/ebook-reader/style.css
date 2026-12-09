@@ -284,6 +284,8 @@
   --eb-ai-border: #dee0e3;
   --eb-ai-accent: #3370ff;
   --eb-ai-accent-soft: #e1eaff;
+  --eb-ai-origin-prev: rgba(34, 197, 94, 0.14);
+  --eb-ai-origin-next: rgba(51, 112, 255, 0.08);
   --eb-ai-danger: #c62828;
   --eb-ai-warn: #9a6700;
   grid-column: 2;
@@ -306,14 +308,17 @@
 .eb-reader[data-eb-theme='sepia'] .eb-ai {
   --eb-ai-bg: #f6efe1; --eb-ai-fg: #4a3f30; --eb-ai-muted: #85755e; --eb-ai-border: #e0d3ba;
   --eb-ai-accent: #9a5b2b; --eb-ai-accent-soft: #e9d8ba; --eb-ai-warn: #8a5b00;
+  --eb-ai-origin-prev: rgba(34, 197, 94, 0.16); --eb-ai-origin-next: rgba(51, 112, 255, 0.08);
 }
 .eb-reader[data-eb-theme='dark'] .eb-ai {
   --eb-ai-bg: #1f2023; --eb-ai-fg: #e6e7e9; --eb-ai-muted: #a3a7ad; --eb-ai-border: #36383d;
   --eb-ai-accent: #8bb4ff; --eb-ai-accent-soft: #2c3a52; --eb-ai-danger: #ff9a9a; --eb-ai-warn: #e0b45c;
+  --eb-ai-origin-prev: rgba(74, 222, 128, 0.14); --eb-ai-origin-next: rgba(139, 180, 255, 0.12);
 }
 .eb-reader[data-eb-theme='black'] .eb-ai {
   --eb-ai-bg: #000000; --eb-ai-fg: #d0d0d0; --eb-ai-muted: #8b8b8b; --eb-ai-border: #2a2a2a;
   --eb-ai-accent: #7ea6ff; --eb-ai-accent-soft: #1d2940; --eb-ai-danger: #ff8f8f; --eb-ai-warn: #d6ab55;
+  --eb-ai-origin-prev: rgba(74, 222, 128, 0.16); --eb-ai-origin-next: rgba(126, 166, 255, 0.14);
 }
 
 .eb-ai-head {
@@ -366,29 +371,30 @@
 .eb-ai-note-text { font-family: var(--eb-ai-font-family, inherit); }
 .eb-ai-text { white-space: pre-wrap; word-break: break-word; }
 .eb-ai-unit + .eb-ai-unit { margin-top: 12px; }
-.eb-ai-page-break {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 14px 0 10px;
-  color: var(--eb-ai-muted);
-  font-size: 11px;
-  white-space: nowrap;
+/* 跨页段落的译文块：极淡底色标出来源页，正文位置保持不动 */
+.eb-ai-unit.is-from-prev,
+.eb-ai-unit.is-from-next {
+  margin-left: -8px;
+  margin-right: -8px;
+  padding: 6px 8px;
+  border-radius: 6px;
 }
-.eb-ai-page-break::before,
-.eb-ai-page-break::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--eb-ai-border);
+.eb-ai-unit.is-from-prev { background: var(--eb-ai-origin-prev); }
+.eb-ai-unit.is-from-next { background: var(--eb-ai-origin-next); }
+.eb-ai-sentence {
+  padding: 0 2px;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
-.eb-ai-unit-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
-.eb-ai-unit-tags span {
-  padding: 0 6px;
-  border: 1px solid var(--eb-ai-border);
-  border-radius: 999px;
+.eb-ai-sentence.is-from-prev { background: var(--eb-ai-origin-prev); }
+.eb-ai-sentence.is-from-next { background: var(--eb-ai-origin-next); }
+.eb-ai-sentence + .eb-ai-sentence { margin-left: 0.08em; }
+.eb-ai-omitted {
+  padding: 0 2px;
   color: var(--eb-ai-muted);
-  font-size: 11px;
+  font-size: .9em;
+  letter-spacing: .08em;
 }
 .eb-ai-fallback { margin-top: 10px; }
 .eb-ai-note-text + .eb-ai-note-text { margin-top: 8px; }
@@ -456,28 +462,6 @@
 
 /* AI 设置分组 */
 .eb-ai-setting { gap: 10px; }
-.eb-ai-field { display: grid; gap: 4px; color: var(--color-text-secondary); font-size: var(--text-sm); }
-.eb-ai-field input {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font: inherit;
-  font-size: var(--text-sm);
-}
-.eb-ai-check { display: flex; align-items: center; gap: 6px; color: var(--color-text-secondary); font-size: var(--text-sm); }
-.eb-ai-advanced summary { cursor: pointer; color: var(--color-text-secondary); font-size: var(--text-sm); }
-.eb-ai-advanced .eb-ai-field { margin-top: 8px; }
-.eb-reader.is-immersive .eb-ai-field,
-.eb-reader.is-immersive .eb-ai-check,
-.eb-reader.is-immersive .eb-ai-advanced summary { color: var(--eb-muted); }
-.eb-reader.is-immersive .eb-ai-field input {
-  border-color: var(--eb-border);
-  background: var(--eb-bg);
-  color: var(--eb-fg);
-}
 
 /* ---------- 笔记导出与 EPUB 制作 ---------- */
 .eb-toc-actions { display: flex; align-items: center; gap: 12px; }

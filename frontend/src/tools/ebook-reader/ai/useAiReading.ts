@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Book } from '../library'
 import { AiRequestError, streamReading } from './client'
 import { getUnits, putUnit, translationKey } from './cache'
-import { extractPage, type PageLocation, type PagePayload, type PageUnit } from './extract'
-import { parseUnitOutput, type AiProfile, type ParsedReading } from './prompt'
-import { PageWindow, type LayoutStyle, type Viewport, type WindowPage } from './pageWindow'
+import { extractPage, type PageLocation, type PagePayload, type PageUnit, type SentenceOrigin } from './extract'
+import { parseUnitOutput, type AiProfile, type ParsedReading, type ParsedSentence } from './prompt'
 import type { Theme } from '../theme'
 
 export type AiStatus =
@@ -19,6 +18,11 @@ export type AiStatus =
   | 'empty'
   | 'unsupported'
 
+export interface AiSentenceView {
+  translation: string
+  origin: SentenceOrigin
+}
+
 export interface AiUnitView {
   key: string
   translation: string
@@ -26,6 +30,8 @@ export interface AiUnitView {
   status: 'waiting' | 'streaming' | 'done' | 'error'
   startsBeforePage: boolean
   endsAfterPage: boolean
+  /** 句级译文；模型未按【句N】输出时为空，回退到整段底色 */
+  sentences: AiSentenceView[]
 }
 
 export interface AiViewState {
@@ -56,11 +62,18 @@ export interface AiRuntime {
   apiKey?: string
 }
 
+interface UnitSentenceResult {
+  text: string
+  translation: string
+  origin: SentenceOrigin
+}
+
 interface UnitResult {
   key: string
   unit: PageUnit
   translation: string
   note: string
+  sentences: UnitSentenceResult[] | null
   status: 'streaming' | 'done' | 'error'
   finishReason: string
   done: boolean
@@ -72,31 +85,15 @@ interface UnitResult {
 
 interface PageUnitState extends PageUnit { key: string }
 
-interface PrefetchedPage {
-  payload: PagePayload
-  units: PageUnitState[]
-  pageKey: string
-}
-
 interface PageTask {
   pageKey: string
   payload: PagePayload
-  allUnits: PageUnitState[]
   requestUnits: PageUnitState[]
   controller: AbortController
-  priority: 'current' | 'prefetch'
   raw: string
   fallback?: ParsedReading
   flushTimer?: ReturnType<typeof setTimeout>
   aborted: boolean
-}
-
-interface QueueItem {
-  startCfi: string
-  pageKey: string
-  payload: PagePayload
-  units: PageUnitState[]
-  missing: PageUnitState[]
 }
 
 interface Options {
@@ -130,11 +127,9 @@ const EMPTY: AiViewState = {
   requestId: '',
 }
 
-const PREFETCH_PAGES = 5
 const PAGE_DEBOUNCE_MS = 300
 const MAX_UNIT_RESULTS = 400
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
-const tailText = (value: string, limit: number) => Array.from(value).slice(-limit).join('')
 
 function errorText(error: AiRequestError, mode: 'local' | 'server'): string {
   switch (error.code) {
@@ -165,11 +160,71 @@ function makePageKey(units: PageUnitState[]): string {
   return `page|${units.map(unit => unit.key).join('|')}`
 }
 
+const denseText = (value: string) => value.replace(/\s+/g, '')
+
+/** 把模型按【句N】返回的译文合并到当前页的句子来源上 */
+function mergeParsedSentences(
+  unit: PageUnitState,
+  parsed: ParsedSentence[] | undefined,
+  requireAll: boolean,
+): UnitSentenceResult[] | null {
+  if (!unit.sentences.length) return null
+  const byIndex = new Map((parsed ?? []).map(sentence => [sentence.index, sentence.translation]))
+  if (requireAll && !unit.sentences.every((_, index) => byIndex.has(index + 1))) return null
+  if (!requireAll && !byIndex.size) return null
+  return unit.sentences.map((source, index) => ({
+    text: source.text,
+    origin: source.origin,
+    translation: byIndex.get(index + 1) ?? '',
+  }))
+}
+
+/** 跨页复用缓存时，只复用句子正文和译文；来源页按当前页重新计算 */
+function mergeCachedSentences(
+  unit: PageUnitState,
+  cached: { text: string; translation: string }[] | undefined,
+): UnitSentenceResult[] | null {
+  if (!cached || cached.length !== unit.sentences.length) return null
+  if (!unit.sentences.every((source, index) => denseText(source.text) === denseText(cached[index].text))) return null
+  return unit.sentences.map((source, index) => ({
+    text: source.text,
+    origin: source.origin,
+    translation: cached[index].translation,
+  }))
+}
+
+function requestUnitText(unit: PageUnitState): string {
+  if (!unit.sentences.length) return unit.text
+  return unit.sentences.map((sentence, index) => `【句${index + 1}】${sentence.text}`).join('\n')
+}
+
+/** 渲染时始终用当前页重新计算的句子来源，避免沿用上一页的 prev/next */
+function viewSentences(unit: PageUnitState, result: UnitResult | undefined): AiSentenceView[] {
+  const sentences = result?.sentences
+  if (!sentences || sentences.length !== unit.sentences.length) return []
+  if (!unit.sentences.every((source, index) => denseText(source.text) === denseText(sentences[index].text))) return []
+  return unit.sentences.map((source, index) => ({
+    translation: sentences[index].translation,
+    origin: source.origin,
+  }))
+}
+
+/** 以当前排版重新取一次可见页范围，避免字号或 AI 分栏后沿用旧的 end CFI */
+function currentLocation(rendition: any): PageLocation | null {
+  try {
+    const live = rendition?.currentLocation?.()
+    if (live?.start?.cfi && live?.end?.cfi) return live as PageLocation
+  } catch {
+    // 视图尚未就绪时回退到最近一次 relocated 位置
+  }
+  return null
+}
+
 /**
- * 句/段级单元的翻译调度：
- * - 页面由若干完整段落/句组组成；当前页优先，缺失单元合并成一次请求
- * - 预译后五页；每页只请求未缓存的单元
- * - 单元缓存跨页复用，翻到下一页时不重复请求交界句
+ * 当前页的翻译调度：
+ * - 只发送当前页可见文字；单元文本在提取时已裁剪到本页范围
+ * - 缺失单元合并成一次请求，翻页后旧请求立即中止
+ * - 单元缓存按页内文本复用，翻回前页不重复请求
  */
 export function useAiReading(options: Options) {
   const [state, setState] = useState<AiViewState>(EMPTY)
@@ -179,29 +234,17 @@ export function useAiReading(options: Options) {
   const mountedRef = useRef(true)
   const lastLocRef = useRef<PageLocation | null>(null)
   const currentStartRef = useRef('')
-  const currentPageKeyRef = useRef('')
   const currentUnitsRef = useRef<PageUnitState[]>([])
   const currentPayloadRef = useRef<PagePayload | null>(null)
   const epochRef = useRef(0)
   const runTokenRef = useRef(0)
-  const windowTokenRef = useRef(0)
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const activeRef = useRef<PageTask | null>(null)
-  const queueRef = useRef<QueueItem[]>([])
   const unitResultsRef = useRef<Map<string, UnitResult>>(new Map())
   const unitOrderRef = useRef<string[]>([])
-  const prefetchedRef = useRef<Map<string, PrefetchedPage>>(new Map())
-  const windowEntriesRef = useRef<WindowPage[]>([])
-  /** 预译窗口是为哪一页规划的；窗口条目只含未来页，不含当前页 */
-  const windowBaseRef = useRef('')
-  const pageWindowRef = useRef<{ book: any; window: PageWindow } | null>(null)
   const cooldownUntilRef = useRef(0)
-  const prefetchPausedRef = useRef(false)
   const restoreRef = useRef<Map<string, UnitResult> | null>(null)
   const runRef = useRef<(force: boolean) => Promise<void>>(async () => {})
-  const planRef = useRef<() => Promise<void>>(async () => {})
-  const pumpRef = useRef<() => void>(() => {})
 
   const update = useCallback((next: Partial<AiViewState> | ((prev: AiViewState) => AiViewState)) => {
     if (!mountedRef.current) return
@@ -217,7 +260,7 @@ export function useAiReading(options: Options) {
     return `${runtime.mode}|${runtime.profile}|${runtime.ready}|${runtime.enabled}|${runtime.serviceId}|${runtime.model}|${runtime.promptVersion}|${runtime.baseUrl ?? ''}|${runtime.apiKey ? 'key' : ''}|${runtime.recipient}`
   }
 
-  async function unitKey(unit: PageUnit, boundary?: string): Promise<string> {
+  async function unitKey(unit: PageUnit): Promise<string> {
     const o = optsRef.current
     const parts = [
       String(o.book.id),
@@ -229,17 +272,14 @@ export function useAiReading(options: Options) {
       o.runtime.model,
       o.runtime.promptVersion,
     ]
-    // 每页最后一个单元可能包含页内分界标记，按页起始 CFI 单独缓存，避免下一页复用错位置
-    if (boundary) parts.push(`boundary:${boundary}`)
     const hash = await translationKey(parts)
     return hash ?? `mem|${parts.join('\u0001')}`
   }
 
   async function prepareUnits(payload: PagePayload): Promise<PageUnitState[]> {
-    const last = payload.units.length - 1
-    return Promise.all(payload.units.map(async (unit, index) => ({
+    return Promise.all(payload.units.map(async unit => ({
       ...unit,
-      key: await unitKey(unit, index === last ? payload.startCfi : undefined),
+      key: await unitKey(unit),
     })))
   }
 
@@ -261,37 +301,15 @@ export function useAiReading(options: Options) {
     return units.some(unit => currentUnitsRef.current.some(current => current.key === unit.key))
   }
 
-  function currentDone(): boolean {
-    const units = currentUnitsRef.current
-    if (!units.length) return false
-    return units.every(unit => unitResultsRef.current.get(unit.key)?.status === 'done')
-  }
-
   function inFlightKeys(): Set<string> {
     const keys = new Set<string>()
     activeRef.current?.requestUnits.forEach(unit => keys.add(unit.key))
-    queueRef.current.forEach(item => item.missing.forEach(unit => keys.add(unit.key)))
     return keys
-  }
-
-  /**
-   * 当前页之后的第一页。预译窗口只保存未来页，因此必须校验窗口确实是从当前页规划的，
-   * 否则跳读后旧窗口的条目会被误当成下一页。
-   */
-  function nextPageEntry(): WindowPage | undefined {
-    const current = currentPayloadRef.current?.startCfi ?? ''
-    if (!current || windowBaseRef.current !== current) return undefined
-    return windowEntriesRef.current.find(page => page.payload) ?? undefined
   }
 
   function composeCurrent(notice = '') {
     const units = currentUnitsRef.current
     if (!units.length) return
-    const payload = currentPayloadRef.current
-    const nextPage = nextPageEntry()
-    const nextPrepared = nextPage ? prefetchedRef.current.get(nextPage.startCfi)?.units ?? [] : []
-    const identity = (unit: PageUnitState) => `${unit.index}|${unit.text}`
-    const nextIdentities = new Set(nextPrepared.map(identity))
 
     const views: AiUnitView[] = units.map(unit => {
       const result = unitResultsRef.current.get(unit.key)
@@ -301,8 +319,8 @@ export function useAiReading(options: Options) {
         note: result?.note ?? '',
         status: result ? (result.status === 'done' ? 'done' : result.status === 'error' ? 'error' : 'streaming') : 'waiting',
         startsBeforePage: unit.startsBeforePage,
-        // 下一页的单元里出现同一个段落，说明本段跨页；即使 CFI 偏移不准也能标出「接下页」
-        endsAfterPage: unit.endsAfterPage || nextIdentities.has(identity(unit)),
+        endsAfterPage: unit.endsAfterPage,
+        sentences: viewSentences(unit, result),
       }
     })
 
@@ -323,7 +341,7 @@ export function useAiReading(options: Options) {
       error: anyError ? (results.find(result => result?.status === 'error')?.error || '本页部分内容翻译失败') : '',
       notice,
       cached: allDone && results.every(result => result?.cached),
-      truncated: payload?.truncated ?? false,
+      truncated: currentPayloadRef.current?.truncated ?? false,
       incomplete: results.some(result => result?.incomplete),
       model: optsRef.current.runtime.model,
       requestId: results.find(result => result?.requestId)?.requestId ?? '',
@@ -332,10 +350,9 @@ export function useAiReading(options: Options) {
 
   function scheduleFlush(task: PageTask) {
     if (task.flushTimer) return
-    if (task.priority !== 'current' && !touchesCurrent(task.requestUnits)) return
     task.flushTimer = setTimeout(() => {
       task.flushTimer = undefined
-      composeCurrent()
+      if (touchesCurrent(task.requestUnits)) composeCurrent()
     }, 50)
   }
 
@@ -349,6 +366,7 @@ export function useAiReading(options: Options) {
       unitText: result.unit.text,
       translation: result.translation,
       note: result.note,
+      sentences: result.sentences?.map(sentence => ({ text: sentence.text, translation: sentence.translation })),
       finishReason: result.finishReason,
       model: o.runtime.model,
       profile: o.runtime.profile,
@@ -387,6 +405,7 @@ export function useAiReading(options: Options) {
             unit,
             translation: record.translation,
             note: record.note,
+            sentences: mergeCachedSentences(unit, record.sentences),
             status: 'done',
             finishReason: record.finishReason,
             done: true,
@@ -421,57 +440,27 @@ export function useAiReading(options: Options) {
     })
   }
 
-  function clearQueue() {
-    queueRef.current = []
-  }
-
   function stopAll() {
     clearTimeout(timerRef.current)
     abortActive()
-    clearQueue()
     runTokenRef.current += 1
-    windowTokenRef.current += 1
   }
 
   function startCooldown(seconds: number) {
-    const wait = Math.max(1, Math.ceil(seconds))
-    cooldownUntilRef.current = Date.now() + wait * 1000
-    prefetchPausedRef.current = true
-    clearTimeout(cooldownTimerRef.current)
-    cooldownTimerRef.current = setTimeout(() => {
-      prefetchPausedRef.current = false
-      pumpRef.current()
-    }, wait * 1000 + 60)
+    cooldownUntilRef.current = Date.now() + Math.max(1, Math.ceil(seconds)) * 1000
   }
 
-  function promote(task: PageTask) {
-    task.priority = 'current'
-    currentPageKeyRef.current = task.pageKey
-    composeCurrent()
-  }
-
-  function startPageTask(
-    payload: PagePayload,
-    allUnits: PageUnitState[],
-    requestUnits: PageUnitState[],
-    pageKey: string,
-    priority: 'current' | 'prefetch',
-  ) {
+  function startPageTask(payload: PagePayload, requestUnits: PageUnitState[], pageKey: string) {
     const o = optsRef.current
     const task: PageTask = {
       pageKey,
       payload,
-      allUnits,
       requestUnits,
       controller: new AbortController(),
-      priority,
       raw: '',
       aborted: false,
     }
     activeRef.current = task
-    const lastUnit = allUnits[allUnits.length - 1]
-    const includesLast = Boolean(lastUnit && requestUnits.some(unit => unit.key === lastUnit.key))
-    const pageEnd = includesLast && !payload.atEnd ? tailText(payload.text, 80) : ''
     requestUnits.forEach(unit => {
       const known = unitResultsRef.current.get(unit.key)
       if (known?.status === 'done') return
@@ -480,6 +469,7 @@ export function useAiReading(options: Options) {
         unit,
         translation: '',
         note: '',
+        sentences: null,
         status: 'streaming',
         finishReason: '',
         done: false,
@@ -489,7 +479,7 @@ export function useAiReading(options: Options) {
         error: '',
       })
     })
-    if (priority === 'current') composeCurrent()
+    composeCurrent()
 
     void (async () => {
       try {
@@ -502,10 +492,7 @@ export function useAiReading(options: Options) {
           input: {
             profile: o.runtime.profile,
             bookTitle: payload.bookTitle,
-            before: payload.before,
-            after: payload.after,
-            pageEnd,
-            units: requestUnits.map((unit, index) => ({ index: index + 1, text: unit.text })),
+            units: requestUnits.map((unit, index) => ({ index: index + 1, text: requestUnitText(unit) })),
           },
           signal: task.controller.signal,
           onDelta: chunk => {
@@ -519,6 +506,7 @@ export function useAiReading(options: Options) {
               if (known) {
                 known.translation = parsedUnit.translation
                 known.note = parsedUnit.note
+                known.sentences = mergeParsedSentences(unit, parsedUnit.sentences, false)
                 known.status = 'streaming'
               } else {
                 rememberUnit({
@@ -526,6 +514,7 @@ export function useAiReading(options: Options) {
                   unit,
                   translation: parsedUnit.translation,
                   note: parsedUnit.note,
+                  sentences: mergeParsedSentences(unit, parsedUnit.sentences, false),
                   status: 'streaming',
                   finishReason: '',
                   done: false,
@@ -553,6 +542,7 @@ export function useAiReading(options: Options) {
               unit,
               translation: parsedUnit.translation,
               note: parsedUnit.note,
+              sentences: mergeParsedSentences(unit, parsedUnit.sentences, true),
               status: 'done',
               finishReason: result.finishReason,
               done: result.done,
@@ -573,24 +563,15 @@ export function useAiReading(options: Options) {
           }
         })
 
-        if (touchesCurrent(requestUnits) || task.priority === 'current') {
+        if (touchesCurrent(requestUnits)) {
           composeCurrent(parsed.fallback ? '模型未按单元返回，已整段显示；可重试' : '')
         }
-        if (currentDone()) {
-          if (task.priority === 'current') {
-            prefetchPausedRef.current = false
-            if (restoreRef.current) restoreRef.current = null
-          }
-          void planRef.current()
-        }
+        if (restoreRef.current) restoreRef.current = null
       } catch (error) {
         if (task.aborted) return
         const aiError = error instanceof AiRequestError ? error : new AiRequestError('upstream', 'AI 服务暂时不可用')
         if (aiError.code === 'aborted') return
         if (aiError.code === 'rate_limited') startCooldown(aiError.retryAfter ?? 30)
-        if (['unauthorized', 'auth_disabled', 'ai_disabled', 'upstream_auth', 'network', 'upstream'].includes(aiError.code)) {
-          prefetchPausedRef.current = true
-        }
         const message = errorText(aiError, o.runtime.mode)
         requestUnits.forEach(unit => {
           const known = unitResultsRef.current.get(unit.key)
@@ -604,6 +585,7 @@ export function useAiReading(options: Options) {
               unit,
               translation: '',
               note: '',
+              sentences: null,
               status: 'error',
               finishReason: 'error',
               done: false,
@@ -614,7 +596,7 @@ export function useAiReading(options: Options) {
             })
           }
         })
-        if (touchesCurrent(requestUnits) || task.priority === 'current') {
+        if (touchesCurrent(requestUnits)) {
           if (!requestUnits.some(unit => unitResultsRef.current.get(unit.key)?.translation) && restoreRef.current) {
             restoreRef.current.forEach((old, key) => unitResultsRef.current.set(key, old))
             restoreRef.current = null
@@ -625,30 +607,9 @@ export function useAiReading(options: Options) {
         }
       } finally {
         if (activeRef.current === task) activeRef.current = null
-        pumpRef.current()
       }
     })()
   }
-
-  function pump() {
-    const o = optsRef.current
-    if (!o.enabled || !o.runtime.enabled || !o.consentOk) return
-    if (prefetchPausedRef.current || Date.now() < cooldownUntilRef.current) return
-    if (activeRef.current) return
-    if (!currentDone()) return
-    while (queueRef.current.length) {
-      const item = queueRef.current.shift()
-      if (!item) break
-      const missing = item.missing.filter(unit => {
-        const known = unitResultsRef.current.get(unit.key)
-        return !known || (known.status !== 'done' && known.status !== 'error')
-      })
-      if (!missing.length) continue
-      startPageTask(item.payload, item.units, missing, item.pageKey, 'prefetch')
-      return
-    }
-  }
-  pumpRef.current = pump
 
   async function runCurrent(force: boolean) {
     const o = optsRef.current
@@ -657,7 +618,7 @@ export function useAiReading(options: Options) {
     if (!o.runtime.ready) { resetState({ status: 'loading-config' }); return }
     if (!o.runtime.enabled) { resetState({ status: 'unconfigured', error: o.runtime.reason }); return }
     if (!o.consentOk) { resetState({ status: 'consent' }); return }
-    const loc = lastLocRef.current
+    const loc = currentLocation(o.rendition) ?? lastLocRef.current
     const rendition = o.rendition
     if (!loc || !rendition) {
       resetState({ status: 'waiting' })
@@ -672,16 +633,15 @@ export function useAiReading(options: Options) {
       return
     }
 
-    let extracted = await extractPage(o.book, rendition, loc, o.book.title, { currentIndex: loc.start.index })
+    let extracted = await extractPage(o.book, rendition, loc, o.book.title, { viewerEl: o.viewerEl })
     if (token !== runTokenRef.current || epoch !== epochRef.current || !o.enabled) return
     if (!extracted.ok && extracted.reason === 'unlocated') {
       await delay(250)
       if (token !== runTokenRef.current) return
-      extracted = await extractPage(o.book, rendition, loc, o.book.title, { currentIndex: loc.start.index })
+      extracted = await extractPage(o.book, rendition, loc, o.book.title, { viewerEl: o.viewerEl })
     }
     if (!extracted.ok) {
       if (extracted.reason === 'unsupported') {
-        prefetchPausedRef.current = true
         resetState({ status: 'unsupported' })
       } else if (extracted.reason === 'empty') {
         resetState({ status: 'empty' })
@@ -697,122 +657,24 @@ export function useAiReading(options: Options) {
     if (token !== runTokenRef.current || epoch !== epochRef.current) return
     currentUnitsRef.current = units
     const pageKey = makePageKey(units)
-    currentPageKeyRef.current = pageKey
-    prefetchedRef.current.set(payload.startCfi, { payload, units, pageKey })
 
     const missing = await resolveUnits(units, force)
     if (token !== runTokenRef.current || epoch !== epochRef.current) return
 
     if (!force && !missing.length) {
       composeCurrent()
-      if (currentDone()) void planRef.current()
       return
     }
     if (!force && activeRef.current?.pageKey === pageKey) {
-      promote(activeRef.current)
       composeCurrent()
       return
     }
     if (!force) restoreRef.current = null
 
     if (activeRef.current) abortActive()
-    clearQueue()
-    startPageTask(payload, units, force ? units : missing.length ? missing : units, pageKey, 'current')
+    startPageTask(payload, force ? units : missing.length ? missing : units, pageKey)
   }
   runRef.current = runCurrent
-
-  async function planWindow() {
-    const o = optsRef.current
-    if (!o.enabled || !o.runtime.enabled || !o.consentOk) return
-    if (prefetchPausedRef.current || Date.now() < cooldownUntilRef.current) return
-    const loc = lastLocRef.current
-    const viewer = o.viewerEl
-    if (!loc || !viewer) return
-    const viewport: Viewport = { width: viewer.clientWidth, height: viewer.clientHeight }
-    if (viewport.width < 80 || viewport.height < 80) return
-
-    const epoch = epochRef.current
-    const token = ++windowTokenRef.current
-    const baseStart = loc.start.cfi
-    const style: LayoutStyle = {
-      fontSize: o.fontSize,
-      lineHeight: o.lineHeight,
-      padding: o.padding,
-      theme: o.theme,
-    }
-    if (!pageWindowRef.current || pageWindowRef.current.book !== o.epub) {
-      pageWindowRef.current?.window.destroy()
-      pageWindowRef.current = { book: o.epub, window: new PageWindow(o.epub) }
-    }
-    const pageWindow = pageWindowRef.current.window
-
-    const existing = windowEntriesRef.current
-    const at = existing.findIndex(page => page.startCfi === loc.start.cfi)
-    let pages: WindowPage[] | null = null
-
-    if (at >= 0) {
-      const keep = existing.slice(at + 1)
-      const need = PREFETCH_PAGES - keep.length
-      if (need <= 0) {
-        pages = keep.slice(0, PREFETCH_PAGES)
-      } else {
-        const last = keep[keep.length - 1]
-        const added = await pageWindow.advance(
-          last ? last.startCfi : loc.start.cfi,
-          need,
-          viewport,
-          style,
-          { bookTitle: o.book.title, verifyText: last?.payload?.text },
-        )
-        if (token !== windowTokenRef.current || epoch !== epochRef.current) return
-        if (lastLocRef.current?.start.cfi !== baseStart) return
-        if (added === null) { console.warn('[ebook-ai] 本次预译跳过：离屏边界未对齐'); return }
-        pages = [...keep, ...added].slice(0, PREFETCH_PAGES)
-      }
-    } else {
-      const added = await pageWindow.advance(
-        loc.start.cfi,
-        PREFETCH_PAGES,
-        viewport,
-        style,
-        { bookTitle: o.book.title, verifyText: currentPayloadRef.current?.text },
-      )
-      if (token !== windowTokenRef.current || epoch !== epochRef.current) return
-      if (lastLocRef.current?.start.cfi !== baseStart) return
-      if (added === null) { console.warn('[ebook-ai] 本次预译跳过：离屏边界未对齐'); return }
-      pages = added
-    }
-
-    windowEntriesRef.current = pages
-    windowBaseRef.current = baseStart
-    if (!pages.length && !loc.atEnd) console.warn('[ebook-ai] 未规划到未来页', { start: loc.start.cfi, epoch })
-    const starts = new Set(pages.map(page => page.startCfi))
-    queueRef.current = queueRef.current.filter(item => starts.has(item.startCfi))
-    const active = activeRef.current
-    if (active && active.priority === 'prefetch' && !starts.has(active.payload.startCfi)) abortActive()
-
-    for (const page of pages) {
-      if (!page.payload) continue
-      const units = await prepareUnits(page.payload)
-      if (token !== windowTokenRef.current) return
-      const pageKey = makePageKey(units)
-      prefetchedRef.current.set(page.startCfi, { payload: page.payload, units, pageKey })
-      const missing = await resolveUnits(units, false)
-      if (token !== windowTokenRef.current) return
-      if (!missing.length) continue
-      if (queueRef.current.some(item => item.pageKey === pageKey)) continue
-      queueRef.current.push({
-        startCfi: page.startCfi,
-        pageKey,
-        payload: page.payload,
-        units,
-        missing,
-      })
-    }
-    pumpRef.current()
-    composeCurrent()
-  }
-  planRef.current = planWindow
 
   const scheduleNow = useCallback((wait = PAGE_DEBOUNCE_MS) => {
     clearTimeout(timerRef.current)
@@ -826,25 +688,18 @@ export function useAiReading(options: Options) {
     if (start !== currentStartRef.current) {
       currentStartRef.current = start
       optsRef.current.onPageChange?.()
-      const prefetched = prefetchedRef.current.get(start)
-      if (prefetched) {
-        currentUnitsRef.current = prefetched.units
-        currentPageKeyRef.current = prefetched.pageKey
-        if (activeRef.current?.pageKey === prefetched.pageKey) promote(activeRef.current)
-        else composeCurrent()
-      } else {
-        currentUnitsRef.current = []
-        currentPageKeyRef.current = ''
-        resetState({ status: 'waiting' })
-      }
+      currentUnitsRef.current = []
+      currentPayloadRef.current = null
+      abortActive()
+      resetState({ status: 'waiting' })
     }
     scheduleNow()
-  }, [scheduleNow, composeCurrent, promote, resetState])
+  }, [scheduleNow, abortActive, resetState])
 
   const regenerate = useCallback(() => {
     clearTimeout(timerRef.current)
-    prefetchPausedRef.current = false
     void runRef.current(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 开启 / 配置 / 授权变化：停在原页也要翻译
@@ -852,13 +707,6 @@ export function useAiReading(options: Options) {
   useEffect(() => {
     if (!options.enabled) {
       stopAll()
-      if (pageWindowRef.current) {
-        pageWindowRef.current.window.destroy()
-        pageWindowRef.current = null
-      }
-      windowEntriesRef.current = []
-      windowBaseRef.current = ''
-      prefetchedRef.current.clear()
       resetState({ status: 'off' })
       return
     }
@@ -866,21 +714,15 @@ export function useAiReading(options: Options) {
     if (!options.runtime.ready) { resetState({ status: 'loading-config' }); return }
     if (!options.runtime.enabled) { resetState({ status: 'unconfigured', error: options.runtime.reason }); return }
     if (!options.consentOk) { resetState({ status: 'consent' }); return }
-    prefetchPausedRef.current = false
     resetState({ status: 'waiting' })
     scheduleNow(0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.enabled, options.ready, deps, options.consentOk, scheduleNow])
 
-  // 字号 / 行距 / 边距 / 窄屏变化会重新分页，旧页表作废
+  // 字号 / 行距 / 边距 / 窄屏变化会重新分页，旧结果作废
   useEffect(() => {
     epochRef.current += 1
     stopAll()
-    windowEntriesRef.current = []
-    windowBaseRef.current = ''
-    prefetchedRef.current.clear()
-    prefetchPausedRef.current = false
-    if (pageWindowRef.current) pageWindowRef.current.window.destroy()
     if (options.enabled && options.runtime.enabled && options.consentOk) {
       resetState({ status: 'waiting' })
       scheduleNow(300)
@@ -892,28 +734,19 @@ export function useAiReading(options: Options) {
   useEffect(() => {
     lastLocRef.current = null
     currentStartRef.current = ''
-    currentPageKeyRef.current = ''
     currentUnitsRef.current = []
     currentPayloadRef.current = null
     unitResultsRef.current.clear()
     unitOrderRef.current = []
-    prefetchedRef.current.clear()
-    windowEntriesRef.current = []
-    windowBaseRef.current = ''
     restoreRef.current = null
-    prefetchPausedRef.current = false
     stopAll()
-    if (pageWindowRef.current) pageWindowRef.current.window.destroy()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.book.id])
 
-  // 服务 / 模型 / 提示词变化：旧结果和预译键全部作废
+  // 服务 / 模型 / 提示词变化：旧结果全部作废
   useEffect(() => {
     unitResultsRef.current.clear()
     unitOrderRef.current = []
-    prefetchedRef.current.clear()
-    windowEntriesRef.current = []
-    windowBaseRef.current = ''
     restoreRef.current = null
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.runtime.mode, options.runtime.serviceId, options.runtime.model, options.runtime.promptVersion, options.runtime.baseUrl])
@@ -923,8 +756,6 @@ export function useAiReading(options: Options) {
     return () => {
       mountedRef.current = false
       stopAll()
-      clearTimeout(cooldownTimerRef.current)
-      if (pageWindowRef.current) pageWindowRef.current.window.destroy()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

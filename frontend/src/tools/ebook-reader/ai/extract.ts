@@ -1,12 +1,10 @@
 import type { Book } from '../library'
 
 export const MAX_TEXT_CHARS = 2000
-export const MAX_CONTEXT_CHARS = 400
-export const MIN_CONTEXT_CHARS = 80
 /** 单个翻译单元上限；超长段落按句号等切成不超过这个长度的句组 */
 export const MAX_UNIT_CHARS = 1200
-/** 一次请求最多携带的单元正文总量 */
-export const MAX_UNITS_CHARS = 3000
+/** 一次请求最多携带的单元正文总量；预留【句N】标记开销，服务端上限仍是 3000 */
+export const MAX_UNITS_CHARS = 2800
 
 const OPF_NS = 'http://www.idpf.org/2007/ops'
 
@@ -25,13 +23,24 @@ export interface PageLocation {
   atEnd?: boolean
 }
 
+export type SentenceOrigin = 'current' | 'prev' | 'next'
+
+export interface PageSentence {
+  text: string
+  origin: SentenceOrigin
+}
+
 export interface PageUnit {
   /** 章节内稳定标识：块 CFI，或块 CFI + 句组起始偏移 */
   index: string
   chapterHref: string
   text: string
+  /** 单元原文在页首之前还有内容（原文从上一页延续过来） */
   startsBeforePage: boolean
+  /** 单元原文在页尾之后还有内容（原文延续到下一页） */
   endsAfterPage: boolean
+  /** 单元内逐句原文及其来源页；用于逐句着色 */
+  sentences: PageSentence[]
 }
 
 export interface PagePayload {
@@ -42,10 +51,8 @@ export interface PagePayload {
   endCfi: string
   /** 可见页文字，用于离屏校验与无单元时的回退展示 */
   text: string
-  before: string
-  after: string
   truncated: boolean
-  /** 与当前页相交的完整段落/句组，按文档顺序 */
+  /** 与当前页相交的完整段落/句组；跨页部分保留，供译文标注来源页 */
   units: PageUnit[]
   /** 当前页是否已到全书末尾 */
   atEnd?: boolean
@@ -53,8 +60,6 @@ export interface PagePayload {
 
 export type ExtractFailure = 'empty' | 'unlocated' | 'unsupported'
 export type ExtractResult = { ok: true; payload: PagePayload } | { ok: false; reason: ExtractFailure }
-
-interface Boundary { node: Node; offset: number }
 
 export function stripFragment(href: string): string {
   return (href || '').split('#')[0]
@@ -79,10 +84,6 @@ export function countCodePoints(value: string): number {
 
 function headChars(value: string, limit: number): string {
   return Array.from(value).slice(0, limit).join('')
-}
-
-function tailChars(value: string, limit: number): string {
-  return Array.from(value).slice(-limit).join('')
 }
 
 function isFootnote(el: Element): boolean {
@@ -178,70 +179,6 @@ export function collectTextFromRange(range: Range): string {
   return builder.toString()
 }
 
-function collectBefore(doc: Document, boundary: Boundary, limit: number): string {
-  if (!doc.body) return ''
-  const point = doc.createRange()
-  point.setStart(boundary.node, boundary.offset)
-  point.collapse(true)
-  const walker = createTextWalker(doc.body)
-  const builder = new TextBuilder()
-  let node: Node | null = walker.nextNode()
-  while (node) {
-    if (node === boundary.node && node.nodeType === Node.TEXT_NODE) {
-      const value = (node as Text).data.slice(0, boundary.offset)
-      if (value) builder.append(value, closestBlock(node))
-      break
-    }
-    let cmp = 0
-    try {
-      cmp = point.comparePoint(node, 0)
-    } catch {
-      cmp = 0
-    }
-    if (cmp >= 0) break
-    if (node.nodeType === Node.TEXT_NODE) {
-      builder.append((node as Text).data, closestBlock(node))
-    } else if ((node as Element).tagName === 'BR') {
-      builder.br()
-    }
-    node = walker.nextNode()
-  }
-  return tailChars(normalizeText(builder.toString()), limit)
-}
-
-function collectAfter(doc: Document, boundary: Boundary, limit: number): string {
-  if (!doc.body) return ''
-  const point = doc.createRange()
-  point.setStart(boundary.node, boundary.offset)
-  point.collapse(true)
-  const walker = createTextWalker(doc.body)
-  const builder = new TextBuilder()
-  let node: Node | null = walker.nextNode()
-  while (node) {
-    let value = ''
-    if (node === boundary.node && node.nodeType === Node.TEXT_NODE) {
-      value = (node as Text).data.slice(boundary.offset)
-    } else {
-      let cmp = 0
-      try {
-        cmp = point.comparePoint(node, 0)
-      } catch {
-        cmp = 0
-      }
-      if (cmp <= 0) {
-        node = walker.nextNode()
-        continue
-      }
-      if (node.nodeType === Node.TEXT_NODE) value = (node as Text).data
-    }
-    if (value) builder.append(value, closestBlock(node))
-    else if ((node as Element).tagName === 'BR') builder.br()
-    if (countCodePoints(normalizeText(builder.toString())) >= limit) break
-    node = walker.nextNode()
-  }
-  return headChars(normalizeText(builder.toString()), limit)
-}
-
 function findContentsForCfi(rendition: any, cfi: string): any | null {
   const list = rendition?.getContents?.() ?? []
   for (const contents of list) {
@@ -294,40 +231,6 @@ function rangeFromStartOfBodyToEnd(contents: any, end: Range): Range {
   range.setStart(body, 0)
   range.setEnd(end.endContainer, end.endOffset)
   return range
-}
-
-function bodyText(body: Element): string {
-  const doc = body.ownerDocument as Document
-  if (!doc) return ''
-  const range = doc.createRange()
-  range.selectNodeContents(body)
-  return normalizeText(collectTextFromRange(range))
-}
-
-async function neighborText(
-  book: any,
-  index: number,
-  side: 'before' | 'after',
-  currentIndex: number,
-  protectedIndexes?: Set<number>,
-): Promise<string> {
-  const section = book?.spine?.get?.(index)
-  if (!section) return ''
-  try {
-    const root = await section.load(book.load.bind(book))
-    const body = (root as Element)?.tagName?.toLowerCase() === 'body'
-      ? root as Element
-      : (root as Element)?.querySelector?.('body')
-    if (!body) return ''
-    const text = bodyText(body)
-    return side === 'before' ? tailChars(text, MAX_CONTEXT_CHARS) : headChars(text, MAX_CONTEXT_CHARS)
-  } catch {
-    return ''
-  } finally {
-    if (index !== currentIndex && !protectedIndexes?.has(index)) {
-      try { section.unload?.() } catch { /* 已卸载 */ }
-    }
-  }
 }
 
 interface TextSpan { start: number; end: number; text: string }
@@ -479,10 +382,14 @@ function collectBlocksInRange(range: Range): Element[] {
   return filtered
 }
 
-/** 收集与页面范围相交的完整段落/句组；单元基于章节正文，不随排版变化 */
-function collectUnitsForRange(contents: any, range: Range, chapterHref: string): PageUnit[] {
+/**
+ * 收集与页面范围相交的完整段落/句组；跨页段落保留完整正文，
+ * 同时记录它在本页之前或之后还有内容，供译文块标注来源页。
+ */
+function collectUnitsForRange(contents: any, range: Range, chapterHref: string, viewerEl?: HTMLElement | null): PageUnit[] {
   const doc = contents.document as Document
   const blocks = collectBlocksInRange(range)
+  const clip = viewportClip(contents, viewerEl)
   const startBlock = closestBlock(range.startContainer)
   const endBlock = closestBlock(range.endContainer)
   const units: PageUnit[] = []
@@ -515,13 +422,18 @@ function collectUnitsForRange(contents: any, range: Range, chapterHref: string):
     if (endOffset <= startOffset) continue
 
     const key = blockKeyOf(contents, block)
+    const origin = blockOriginFlags(block, clip)
+    const startsBeforePage = origin ? origin.startsBeforePage : startOffset > 0
+    const endsAfterPage = origin ? origin.endsAfterPage : endOffset < text.length
+    const blockRange = visibleBlockRange(block, clip, text, { startsBeforePage, endsAfterPage })
     if (text.length <= MAX_UNIT_CHARS) {
       units.push({
         index: key,
         chapterHref,
         text,
-        startsBeforePage: startOffset > 0,
-        endsAfterPage: endOffset < text.length,
+        startsBeforePage,
+        endsAfterPage,
+        sentences: unitSentences(text, blockRange.start, blockRange.end),
       })
       continue
     }
@@ -532,17 +444,195 @@ function collectUnitsForRange(contents: any, range: Range, chapterHref: string):
       const at = groups.findIndex(group => group.start <= startOffset && group.end > startOffset)
       selected = at >= 0 ? [groups[at]] : groups.slice(-1)
     }
+    const firstGroupIndex = groups.indexOf(selected[0])
+    const lastGroupIndex = groups.indexOf(selected[selected.length - 1])
     selected.forEach((group, index) => {
+      // 只有块首/块尾组的跨页才用视口几何；中间句组仍按页内偏移判断，避免组边界误标
+      const groupStartsBefore = index === 0
+        ? (origin && firstGroupIndex === 0 ? origin.startsBeforePage : startOffset > group.start)
+        : false
+      const groupEndsAfter = index === selected.length - 1
+        ? (origin && lastGroupIndex === groups.length - 1 ? origin.endsAfterPage : endOffset < group.end)
+        : false
+      const groupDenseStart = denseText(text.slice(0, group.start)).length
+      const groupDenseLength = denseText(group.text).length
+      const localStart = Math.max(0, Math.min(groupDenseLength, blockRange.start - groupDenseStart))
+      const localEnd = Math.max(localStart, Math.min(groupDenseLength, blockRange.end - groupDenseStart))
       units.push({
         index: `${key}#${group.start}`,
         chapterHref,
         text: group.text,
-        startsBeforePage: index === 0 && startOffset > group.start,
-        endsAfterPage: index === selected.length - 1 && endOffset < group.end,
+        startsBeforePage: groupStartsBefore,
+        endsAfterPage: groupEndsAfter,
+        sentences: unitSentences(group.text, localStart, localEnd),
       })
     })
   }
   return units
+}
+
+export interface ExtractOptions {
+  /** 当前可见阅读区，用于按实际视口判断段落是否跨页 */
+  viewerEl?: HTMLElement | null
+}
+
+interface ViewportClip { left: number; top: number; right: number; bottom: number }
+
+function viewportClip(contents: any, viewerEl?: HTMLElement | null): ViewportClip | null {
+  const doc = contents?.document as Document | undefined
+  const frameEl = doc?.defaultView?.frameElement as HTMLElement | null
+  if (!viewerEl || !frameEl) return null
+  try {
+    const viewerRect = viewerEl.getBoundingClientRect()
+    const frameRect = frameEl.getBoundingClientRect()
+    // 横向只取当前可见列；纵向用整页画布高度，窄屏上下布局在页内滚动不应被误判为跨页
+    const clip = {
+      left: Math.max(0, viewerRect.left - frameRect.left),
+      top: 0,
+      right: Math.min(frameRect.width, viewerRect.right - frameRect.left),
+      bottom: frameRect.height,
+    }
+    return clip.right > clip.left && clip.bottom > clip.top ? clip : null
+  } catch {
+    return null
+  }
+}
+
+function rectVisible(rect: DOMRect, clip: ViewportClip): boolean {
+  return rect.width > 0 && rect.height > 0 &&
+    rect.right > clip.left && rect.left < clip.right &&
+    rect.bottom > clip.top && rect.top < clip.bottom
+}
+
+function rangeVisible(range: Range, clip: ViewportClip): boolean {
+  try {
+    return Array.from(range.getClientRects()).some(rect => rectVisible(rect, clip))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 块首/块尾字符是否在可见视口内。
+ * CFI 在列边界处可能把整段都算进本页，这里用实际字符位置判断：
+ * 首字符不可见 → 原文从上一页延续过来；末字符不可见 → 原文延续到下一页。
+ */
+function blockOriginFlags(block: Element, clip: ViewportClip | null) {
+  if (!clip) return null
+  const doc = block.ownerDocument as Document
+  const walker = createTextWalker(block)
+  const nodes: Text[] = []
+  let node: Node | null = walker.nextNode()
+  while (node) {
+    if (node.nodeType === Node.TEXT_NODE && (node as Text).data.trim()) nodes.push(node as Text)
+    node = walker.nextNode()
+  }
+  if (!nodes.length) return null
+  const first = nodes[0]
+  const last = nodes[nodes.length - 1]
+  let firstAt = 0
+  while (firstAt < first.data.length && /\s/.test(first.data[firstAt])) firstAt += 1
+  let lastAt = last.data.length
+  while (lastAt > 0 && /\s/.test(last.data[lastAt - 1])) lastAt -= 1
+  if (firstAt >= first.data.length || lastAt <= 0) return null
+  const firstRange = doc.createRange()
+  firstRange.setStart(first, firstAt)
+  firstRange.setEnd(first, Math.min(firstAt + 1, first.data.length))
+  const lastRange = doc.createRange()
+  lastRange.setStart(last, Math.max(0, lastAt - 1))
+  lastRange.setEnd(last, lastAt)
+  return {
+    startsBeforePage: !rangeVisible(firstRange, clip),
+    endsAfterPage: !rangeVisible(lastRange, clip),
+  }
+}
+
+function denseText(value: string): string {
+  return value.replace(/\s+/g, '')
+}
+
+/** 某个块在当前页实际可见的文字；只对部分可见的文本节点逐字符检查 */
+function visibleTextOfBlock(block: Element, clip: ViewportClip): string {
+  const doc = block.ownerDocument as Document
+  const walker = createTextWalker(block)
+  const pieces: string[] = []
+  let node: Node | null = walker.nextNode()
+  while (node) {
+    if (node.nodeType === Node.TEXT_NODE && (node as Text).data) {
+      const text = node as Text
+      const nodeRange = doc.createRange()
+      nodeRange.selectNodeContents(text)
+      const rects = Array.from(nodeRange.getClientRects())
+      if (rects.some(rect => rectVisible(rect, clip))) {
+        if (rects.every(rect => rectVisible(rect, clip))) {
+          pieces.push(text.data)
+        } else {
+          let run = ''
+          for (let index = 0; index < text.data.length; index += 1) {
+            const charRange = doc.createRange()
+            charRange.setStart(text, index)
+            charRange.setEnd(text, index + 1)
+            if (rangeVisible(charRange, clip)) run += text.data[index]
+            else if (run) { pieces.push(run); run = '' }
+          }
+          if (run) pieces.push(run)
+        }
+      }
+      pieces.push('\n')
+    }
+    node = walker.nextNode()
+  }
+  return pieces.join('')
+}
+
+/** 块内可见部分在去空白正文中的起止位置 */
+function visibleBlockRange(
+  block: Element,
+  clip: ViewportClip | null,
+  text: string,
+  flags: { startsBeforePage: boolean; endsAfterPage: boolean },
+): { start: number; end: number } {
+  const full = denseText(text)
+  if (!clip || (!flags.startsBeforePage && !flags.endsAfterPage)) {
+    return { start: 0, end: full.length }
+  }
+  const visible = denseText(visibleTextOfBlock(block, clip))
+  if (!visible) return { start: 0, end: full.length }
+  if (flags.startsBeforePage && !flags.endsAfterPage) {
+    const at = full.lastIndexOf(visible)
+    if (at >= 0) return { start: at, end: at + visible.length }
+  }
+  if (!flags.startsBeforePage && flags.endsAfterPage) {
+    const at = full.indexOf(visible)
+    if (at >= 0) return { start: at, end: at + visible.length }
+  }
+  if (flags.startsBeforePage && flags.endsAfterPage) {
+    const at = full.indexOf(visible)
+    if (at >= 0) return { start: at, end: at + visible.length }
+  }
+  return { start: 0, end: full.length }
+}
+
+/**
+ * 把单元拆成句子，并按可见文字在单元内的起止位置判断每句来源页。
+ * 可见范围之前 → 上一页；可见范围之后 → 下一页；句首/句尾越过边界也按对应侧处理。
+ */
+function unitSentences(text: string, visibleStart: number, visibleEnd: number): PageSentence[] {
+  const spans = splitUnitSentences(text)
+  let cursor = 0
+  return spans.map(span => {
+    const start = cursor
+    const end = cursor + denseText(span.text).length
+    cursor = end
+    let origin: SentenceOrigin = 'current'
+    if (visibleEnd > visibleStart) {
+      if (end <= visibleStart) origin = 'prev'
+      else if (start >= visibleEnd) origin = 'next'
+      else if (start < visibleStart) origin = 'prev'
+      else if (end > visibleEnd) origin = 'next'
+    }
+    return { text: span.text.trim(), origin }
+  })
 }
 
 export function isLayoutSupported(book: any, rendition: any, location?: PageLocation): boolean {
@@ -568,16 +658,9 @@ export function isLayoutSupported(book: any, rendition: any, location?: PageLoca
   return true
 }
 
-export interface ExtractOptions {
-  /** 正在显示的章节，不主动 unload */
-  currentIndex?: number
-  /** 离屏预译正在使用的章节 */
-  protectedIndexes?: Set<number>
-}
-
 /**
- * 提取一个逻辑书页的可见文字与前后语境。
- * text 只来自可见 CFI Range，不因句子未完而扩段；前后文各自最多 400 字。
+ * 提取一个逻辑书页的可见文字与翻译单元。
+ * 所有内容都只来自当前页的可见 CFI Range。
  */
 export async function extractPage(
   book: Book | any,
@@ -601,16 +684,12 @@ export async function extractPage(
   const chapterHref = stripFragment(location.start.href ?? '')
   const endChapterHref = stripFragment(location.end.href ?? chapterHref)
   let text = ''
-  let before = ''
-  let after = ''
   let units: PageUnit[] = []
 
   if (startContents === endContents) {
     const pageRange = rangeInContents(startContents, startRange, endRange)
     text = collectTextFromRange(pageRange)
-    before = collectBefore(startContents.document, { node: pageRange.startContainer, offset: pageRange.startOffset }, MAX_CONTEXT_CHARS)
-    after = collectAfter(startContents.document, { node: pageRange.endContainer, offset: pageRange.endOffset }, MAX_CONTEXT_CHARS)
-    units = collectUnitsForRange(startContents, pageRange, chapterHref)
+    units = collectUnitsForRange(startContents, pageRange, chapterHref, options.viewerEl)
   } else {
     // 跨章节书页：分别取首章尾段与末章首段，不跨 Document 设置 Range 端点
     const startPageRange = rangeFromStartToEndOfBody(startContents, startRange)
@@ -619,17 +698,13 @@ export async function extractPage(
       collectTextFromRange(startPageRange),
       collectTextFromRange(endPageRange),
     ].filter(Boolean).join('\n')
-    before = collectBefore(startContents.document, { node: startRange.startContainer, offset: startRange.startOffset }, MAX_CONTEXT_CHARS)
-    after = collectAfter(endContents.document, { node: endRange.endContainer, offset: endRange.endOffset }, MAX_CONTEXT_CHARS)
     units = [
-      ...collectUnitsForRange(startContents, startPageRange, chapterHref),
-      ...collectUnitsForRange(endContents, endPageRange, endChapterHref),
+      ...collectUnitsForRange(startContents, startPageRange, chapterHref, options.viewerEl),
+      ...collectUnitsForRange(endContents, endPageRange, endChapterHref, options.viewerEl),
     ]
   }
 
   text = normalizeText(text)
-  before = normalizeText(before)
-  after = normalizeText(after)
   if (!/[\p{L}\p{N}]/u.test(text)) return { ok: false, reason: 'empty' }
 
   let textTruncated = false
@@ -649,25 +724,16 @@ export async function extractPage(
   units = cappedUnits
   let truncated = unitTruncated
   if (!units.length) {
-    // 极端结构下没有可识别的块：退回整页文字作为一个单元
+    // 极端结构下没有可识别的块：退回整页可见文字作为一个单元
     units = [{
       index: 'range',
       chapterHref,
       text,
       startsBeforePage: false,
       endsAfterPage: false,
+      sentences: splitUnitSentences(text).map(span => ({ text: span.text.trim(), origin: 'current' as const })),
     }]
     truncated = textTruncated
-  }
-
-  const currentIndex = options.currentIndex ?? chapterIndex
-  if (countCodePoints(before) < MIN_CONTEXT_CHARS) {
-    const extra = await neighborText(book, chapterIndex - 1, 'before', currentIndex, options.protectedIndexes)
-    if (extra) before = tailChars(normalizeText(`${extra}\n${before}`), MAX_CONTEXT_CHARS)
-  }
-  if (countCodePoints(after) < MIN_CONTEXT_CHARS) {
-    const extra = await neighborText(book, chapterIndex + 1, 'after', currentIndex, options.protectedIndexes)
-    if (extra) after = headChars(normalizeText(`${after}\n${extra}`), MAX_CONTEXT_CHARS)
   }
 
   return {
@@ -679,28 +745,10 @@ export async function extractPage(
       startCfi: location.start.cfi,
       endCfi: location.end.cfi,
       text,
-      before: headChars(before, MAX_CONTEXT_CHARS),
-      after: headChars(after, MAX_CONTEXT_CHARS),
       truncated,
       units,
       atEnd: Boolean(location.atEnd),
     },
-  }
-}
-
-/** 从离屏 rendition 提取一页文字；失败返回 null，不阻塞当前页 */
-export async function extractFromRendition(
-  book: Book | any,
-  rendition: any,
-  location: PageLocation,
-  bookTitle: string,
-  currentIndex: number,
-): Promise<PagePayload | null> {
-  try {
-    const result = await extractPage(book, rendition, location, bookTitle, { currentIndex })
-    return result.ok ? result.payload : null
-  } catch {
-    return null
   }
 }
 

@@ -84,6 +84,10 @@ export default function DefaultLayout() {
               管理后台
             </NavLink>
           )}
+          <div className="app-nav__divider" />
+          <NavLink to="/settings/ai" className="app-nav__item" onClick={() => setNavOpen(false)}>
+            AI 设置
+          </NavLink>
         </nav>
 
         {!isLocalMode && me?.authenticated && (

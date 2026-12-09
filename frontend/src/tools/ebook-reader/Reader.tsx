@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import ePub, { EpubCFI } from 'epubjs'
 import { isLocalMode } from '@/lib/repo'
 import { downloadText, safeFilename } from '@/lib/download'
@@ -8,10 +9,9 @@ import { useSyncScroll } from './ai/syncScroll'
 import { PROMPT_VERSIONS, type AiProfile } from './ai/prompt'
 import { clearAllTranslations } from './ai/cache'
 import {
-  AI_NOTICE_VERSION, DEFAULT_MODEL, forgetKeyForBase, getKeyForBase, hasKeyForBase, hostOf,
-  isConsentValid, isUsableBaseUrl, loadConsent, loadLocalSettings, normalizeBaseUrl,
-  saveConsent, saveKeyForBase, saveLocalSettings, type AiConsent, type LocalAiSettings,
-} from './ai/settings'
+  AI_NOTICE_VERSION, getKeyForBase, hostOf, isConsentValid, isUsableBaseUrl,
+  loadConsent, loadLocalSettings, saveConsent, type AiConsent, type LocalAiSettings,
+} from '@/lib/ai/settings'
 import { applyTheme, THEME_BG, THEME_NAME, THEMES, type Flow, type Theme } from './theme'
 import { bookFile, updateBook, type Annotation, type AnnotationColor, type Book, type Bookmark } from './library'
 
@@ -246,16 +246,13 @@ export default function Reader({ book, onBack, onMeta }: {
   const aiNarrowRef = useRef(false)
   aiNarrowRef.current = aiMode && isNarrow
 
-  const [localAi, setLocalAi] = useState<LocalAiSettings>(() => loadLocalSettings())
+  const [localAi] = useState<LocalAiSettings>(() => loadLocalSettings())
   const [consent, setConsent] = useState<AiConsent | null>(() => loadConsent())
-  const [keyTick, setKeyTick] = useState(0)
-  const [aiKeyInput, setAiKeyInput] = useState('')
-  const [aiSaved, setAiSaved] = useState('')
   const [cacheNote, setCacheNote] = useState('')
   const [serverAi, setServerAi] = useState<ServerAiConfig | null>(null)
   const [serverAiError, setServerAiError] = useState('')
 
-  const apiKey = (() => { void keyTick; return getKeyForBase(localAi.baseUrl) })()
+  const apiKey = getKeyForBase(localAi.baseUrl)
   const profileVersion = PROMPT_VERSIONS[aiProfile]
   const serverProfile = serverAi?.profiles?.[aiProfile]
   const serverHasProfiles = Boolean(serverAi?.profiles)
@@ -949,31 +946,6 @@ export default function Reader({ book, onBack, onMeta }: {
     ai.scheduleNow(0)
   }
 
-  function saveAiSettings() {
-    const next: LocalAiSettings = {
-      baseUrl: normalizeBaseUrl(localAi.baseUrl),
-      model: localAi.model.trim() || DEFAULT_MODEL,
-      rememberKey: localAi.rememberKey,
-    }
-    saveLocalSettings(next)
-    const existing = getKeyForBase(next.baseUrl)
-    if (aiKeyInput.trim()) saveKeyForBase(next.baseUrl, aiKeyInput, next.rememberKey)
-    else if (existing) saveKeyForBase(next.baseUrl, existing, next.rememberKey)
-    setLocalAi(next)
-    setAiKeyInput('')
-    setKeyTick(v => v + 1)
-    setAiSaved('已保存')
-    window.setTimeout(() => setAiSaved(''), 2000)
-  }
-
-  function forgetAiKey() {
-    forgetKeyForBase(localAi.baseUrl)
-    setAiKeyInput('')
-    setKeyTick(v => v + 1)
-    setAiSaved('已忘记此服务的 Key')
-    window.setTimeout(() => setAiSaved(''), 2000)
-  }
-
   async function clearAiCache() {
     if (!window.confirm('清除当前浏览器里的全部 AI 译文缓存？')) return
     await clearAllTranslations()
@@ -1081,37 +1053,13 @@ export default function Reader({ book, onBack, onMeta }: {
           </div>
           {isLocalMode ? <div className="eb-setting eb-ai-setting">
             <span>AI 阅读</span>
-            <p className="eb-hint">Key 只保存在当前浏览器。开启后会提前翻译后面最多 5 页，可能消耗模型额度。</p>
-            <label className="eb-ai-field">API Key
-              <input type="password" autoComplete="off" value={aiKeyInput}
-                placeholder={hasKeyForBase(localAi.baseUrl) ? '已保存（不回显）' : '填写当前服务的 Key'}
-                onChange={e => setAiKeyInput(e.target.value)} />
-            </label>
-            <label className="eb-ai-field">模型
-              <input type="text" value={localAi.model} onChange={e => setLocalAi(v => ({ ...v, model: e.target.value }))} />
-            </label>
-            <details className="eb-ai-advanced">
-              <summary>高级</summary>
-              <label className="eb-ai-field">服务地址
-                <input type="text" value={localAi.baseUrl}
-                  onChange={e => {
-                    setLocalAi(v => ({ ...v, baseUrl: e.target.value }))
-                    // 换服务地址时清空待保存的 Key，避免把旧地址的 Key 带到新地址
-                    setAiKeyInput('')
-                  }} />
-              </label>
-            </details>
-            <label className="eb-ai-check">
-              <input type="checkbox" checked={localAi.rememberKey}
-                onChange={e => setLocalAi(v => ({ ...v, rememberKey: e.target.checked }))} />
-              记住此服务的 Key
-            </label>
+            <p className="eb-hint">AI 配置已统一到「AI 设置」页面管理。</p>
+            <p className="eb-hint">当前模型：{localAi.model} · 服务地址：{hostOf(localAi.baseUrl) || '未配置'}</p>
+            <p className="eb-hint">{apiKey ? '已保存 API Key。' : '还没有配置 API Key，AI 阅读暂不可用。'}</p>
             <div className="eb-choices">
-              <button type="button" className="primary-button" onClick={saveAiSettings}>保存</button>
-              <button type="button" className="ghost-button" disabled={!hasKeyForBase(localAi.baseUrl)} onClick={forgetAiKey}>忘记此服务的 Key</button>
+              <Link to="/settings/ai" className="ghost-button">前往 AI 设置</Link>
             </div>
-            {aiSaved && <p className="eb-hint">{aiSaved}</p>}
-            <p className="eb-hint">开启后每次发送书名、一页原文和前后各最多 400 字，不上传 EPUB 文件、笔记或书签。</p>
+            <p className="eb-hint">开启后只发送书名、当前页和页首/页尾的跨页段落，不上传 EPUB 文件、笔记或书签。</p>
           </div> : <div className="eb-setting">
             <span>AI 阅读</span>
             <p className="eb-hint">由服务端配置{serverAi?.model ? ` · ${serverAi.model}` : ''}{serverAi?.recipientHost ? ` · 接收方 ${serverAi.recipientHost}` : ''}</p>

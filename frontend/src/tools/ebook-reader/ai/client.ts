@@ -1,5 +1,5 @@
 import { buildMessages, type AiProfile, type ReadingInput } from './prompt'
-import { normalizeBaseUrl } from './settings'
+import { normalizeBaseUrl } from '@/lib/ai/settings'
 
 const TOTAL_TIMEOUT_MS = 120_000
 const IDLE_TIMEOUT_MS = 30_000
@@ -129,9 +129,6 @@ export async function streamReading(options: StreamOptions): Promise<StreamResul
     : {
       profile: options.profile,
       bookTitle: options.input.bookTitle,
-      before: options.input.before,
-      after: options.input.after,
-      pageEnd: options.input.pageEnd,
       units: options.input.units,
     }
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'text/event-stream' }

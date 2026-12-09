@@ -6,6 +6,11 @@ const DB_VERSION = 2
 const STORE = 'units'
 const MAX_PER_BOOK = 2000
 
+export interface UnitSentenceRecord {
+  text: string
+  translation: string
+}
+
 export interface UnitRecord {
   key: string
   bookId: number
@@ -14,6 +19,8 @@ export interface UnitRecord {
   unitText: string
   translation: string
   note: string
+  /** 句级译文；跨页复用时按当前页重新计算每句来源 */
+  sentences?: UnitSentenceRecord[]
   finishReason: string
   model: string
   /** 阅读模式（noun: wenyan / translate），排查缓存来源用 */

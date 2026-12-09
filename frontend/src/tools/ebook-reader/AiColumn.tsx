@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode, RefObject } from 'react'
-import type { AiViewState } from './ai/useAiReading'
+import type { AiSentenceView, AiViewState } from './ai/useAiReading'
 import type { AiProfile } from './ai/prompt'
 
 interface AiColumnProps {
@@ -36,32 +36,23 @@ function statusLabel(state: AiViewState): string {
   return ''
 }
 
-function UnitTags({ unit }: { unit: AiViewState['units'][number] }) {
-  if (!unit.startsBeforePage && !unit.endsAfterPage) return null
-  return <div className="eb-ai-unit-tags">
-    {unit.startsBeforePage && <span>承接上页</span>}
-    {unit.endsAfterPage && <span>接下页</span>}
-  </div>
-}
+const MAX_CROSS_PAGE_SENTENCES = 3
 
-function splitPageBreak(text: string): { before: string; after: string } {
-  const at = text.indexOf('【分页】')
-  if (at < 0) return { before: text, after: '' }
+/** 只显示离当前页最近的 3 句上一页/下一页内容，本页句子全部保留 */
+function limitCrossPageSentences(sentences: AiSentenceView[]) {
+  const prevIndexes = sentences.map((sentence, index) => sentence.origin === 'prev' ? index : -1).filter(index => index >= 0)
+  const nextIndexes = sentences.map((sentence, index) => sentence.origin === 'next' ? index : -1).filter(index => index >= 0)
+  const keep = new Set<number>()
+  prevIndexes.slice(-MAX_CROSS_PAGE_SENTENCES).forEach(index => keep.add(index))
+  nextIndexes.slice(0, MAX_CROSS_PAGE_SENTENCES).forEach(index => keep.add(index))
+  const kept = sentences
+    .map((sentence, index) => ({ sentence, index }))
+    .filter(({ sentence, index }) => sentence.origin === 'current' || keep.has(index))
   return {
-    before: text.slice(0, at).trimEnd(),
-    after: text.slice(at + '【分页】'.length).trimStart(),
+    kept,
+    omittedPrev: prevIndexes.length > MAX_CROSS_PAGE_SENTENCES,
+    omittedNext: nextIndexes.length > MAX_CROSS_PAGE_SENTENCES,
   }
-}
-
-function UnitText({ translation }: { translation: string }) {
-  const { before, after } = splitPageBreak(translation)
-  return <>
-    {before && <div className="eb-ai-text">{before}</div>}
-    {after && <>
-      <div className="eb-ai-page-break"><span>以下为下一页内容</span></div>
-      <div className="eb-ai-text">{after}</div>
-    </>}
-  </>
 }
 
 export default function AiColumn({
@@ -78,13 +69,12 @@ export default function AiColumn({
   const notes = state.units
     .map((unit, index) => ({ note: unit.note, index: index + 1 }))
     .filter(item => item.note)
-  const outputName = profile === 'wenyan' ? '现代白话' : '简体中文'
 
   let body: ReactNode
   if (state.status === 'consent') {
     body = <div className="eb-ai-notice">
       <strong>开始前请确认</strong>
-      <p>开启后会把本页原文译成{outputName}，并在阅读时提前翻译后面最多 5 页，可能消耗模型额度。每次发送书名、一页原文和前后各最多 400 字给 <b>{recipient || '翻译服务'}</b>。不会上传 EPUB 文件、作者信息、笔记或书签。</p>
+      <p>开启后只翻译当前页；页首/页尾被截断的段落会连同本页之外的少量文字一起翻译，以保持句子完整。每次发送书名和当前页单元给 <b>{recipient || '翻译服务'}</b>，可能消耗模型额度。不会上传 EPUB 文件、作者信息、笔记或书签。</p>
       <div className="eb-ai-notice-actions">
         <button type="button" className="primary-button" onClick={onConsent}>同意并开始</button>
         <button type="button" className="ghost-button" onClick={onDecline}>退出 AI</button>
@@ -118,10 +108,28 @@ export default function AiColumn({
         <button type="button" className="link-button" onClick={onRetry}>重试</button>
       </div>}
       {state.incomplete && !state.error && <p className="eb-ai-warn">译文可能不完整。</p>}
-      {visibleUnits.map(unit => <div key={unit.key} className="eb-ai-unit">
-        <UnitTags unit={unit} />
-        <UnitText translation={unit.translation} />
-      </div>)}
+      {visibleUnits.map(unit => {
+        const origin = unit.endsAfterPage ? 'next' : unit.startsBeforePage ? 'prev' : ''
+        const title = origin === 'next' ? '原文延续到下一页' : origin === 'prev' ? '原文来自上一页' : undefined
+        const { kept, omittedPrev, omittedNext } = limitCrossPageSentences(unit.sentences)
+        const hasSentences = kept.some(({ sentence }) => sentence.translation)
+        return <div key={unit.key} className={`eb-ai-unit${!hasSentences && origin ? ` is-from-${origin}` : ''}`}
+          title={hasSentences ? undefined : title}>
+          {hasSentences
+            ? <div className="eb-ai-text eb-ai-sentences">
+              {omittedPrev && <span className="eb-ai-omitted" title="更早的上一页内容可在上一页查看">…</span>}
+              {kept.map(({ sentence, index }) => sentence.translation
+                ? <span key={index}
+                  className={`eb-ai-sentence${sentence.origin !== 'current' ? ` is-from-${sentence.origin}` : ''}`}
+                  title={sentence.origin === 'next' ? '原文延续到下一页' : sentence.origin === 'prev' ? '原文来自上一页' : undefined}>
+                  {sentence.translation}
+                </span>
+                : null)}
+              {omittedNext && <span className="eb-ai-omitted" title="后续内容可在下一页查看">…</span>}
+            </div>
+            : <div className="eb-ai-text">{unit.translation}</div>}
+        </div>
+      })}
       {state.fallbackTranslation && <div className="eb-ai-fallback">
         <div className="eb-ai-text">{state.fallbackTranslation}</div>
       </div>}

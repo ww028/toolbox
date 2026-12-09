@@ -72,6 +72,10 @@ const routes = [
           })),
       },
       {
+        path: 'settings/ai',
+        lazy: () => import('@/pages/AiSettings').then((module) => ({ Component: module.default })),
+      },
+      {
         path: 'tools/text-tools',
         lazy: () => import('@/tools/text-tools').then(module => ({ Component: module.default })),
       },
