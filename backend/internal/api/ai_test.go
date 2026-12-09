@@ -11,8 +11,8 @@ import (
 
 func TestBuildAIUnitUserMessage(t *testing.T) {
 	units := []aiUnit{{Text: "何陋之有？"}, {Text: "山不在高，有仙则名。"}}
-	got := buildAIUnitUserMessage("文言选读", "前文", units, "谈笑有鸿儒", "后文")
-	want := "【书名】文言选读\n【上文】\n前文\n【待译单元】\n【单元1】\n何陋之有？\n\n【单元2】\n山不在高，有仙则名。\n【本页结束处】\n谈笑有鸿儒\n【下文】\n后文"
+	got := buildAIUnitUserMessage("文言选读", units)
+	want := "【书名】文言选读\n【待译单元】\n【单元1】\n何陋之有？\n\n【单元2】\n山不在高，有仙则名。"
 	if got != want {
 		t.Fatalf("user message mismatch:\n got %q\nwant %q", got, want)
 	}
@@ -72,6 +72,7 @@ func TestNewAIConfigFromEnv(t *testing.T) {
 	t.Setenv("SILICONFLOW_BASE_URL", "")
 	t.Setenv("SILICONFLOW_MODEL", "")
 	t.Setenv("SILICONFLOW_MODEL_TRANSLATE", "")
+	t.Setenv("SILICONFLOW_MODEL_CHECKLIST", "")
 	t.Setenv("AI_TIMEOUT_SECONDS", "")
 
 	cfg := NewAIConfigFromEnv()
@@ -121,6 +122,16 @@ func TestNewAIConfigFromEnv(t *testing.T) {
 	translate, _ = cfg.profile(AIProfileTranslate)
 	if translate.Model != "translate-model" {
 		t.Fatalf("unexpected translate model: %s", translate.Model)
+	}
+
+	t.Setenv("SILICONFLOW_MODEL_CHECKLIST", "checklist-model")
+	cfg = NewAIConfigFromEnv()
+	checklist, ok := cfg.profile(AIProfileChecklist)
+	if !ok || checklist.Model != "checklist-model" {
+		t.Fatalf("unexpected checklist profile: %+v", checklist)
+	}
+	if checklist.Prompt == "" || checklist.PromptVersion == "" || checklist.ServiceID == "" {
+		t.Fatal("checklist prompt, version and service id must be set")
 	}
 }
 
@@ -174,6 +185,10 @@ func TestAIConfigResponseExposesProfiles(t *testing.T) {
 	if !ok || translate.Model != "translate-model" || translate.ServiceID == wenyan.ServiceID {
 		t.Fatalf("unexpected translate profile: %+v", translate)
 	}
+	checklist, ok := body.Profiles[AIProfileChecklist]
+	if !ok || checklist.PromptVersion == "" || checklist.ServiceID == "" {
+		t.Fatalf("unexpected checklist profile: %+v", checklist)
+	}
 }
 
 func TestAIReadingRejectsUnknownProfile(t *testing.T) {
@@ -186,5 +201,20 @@ func TestAIReadingRejectsUnknownProfile(t *testing.T) {
 	server.aiReading(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown profile should be rejected, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAIChecklistRejectsEmptyText(t *testing.T) {
+	t.Setenv("SILICONFLOW_API_KEY", "test-key")
+	server := &Server{ai: NewAIConfigFromEnv()}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ai/checklist", strings.NewReader(`{"text":"   "}`))
+	rec := httptest.NewRecorder()
+	server.aiChecklist(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty text should be rejected, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "invalid_argument") {
+		t.Fatalf("unexpected error body: %s", rec.Body.String())
 	}
 }

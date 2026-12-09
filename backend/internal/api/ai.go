@@ -34,18 +34,26 @@ var aiPromptTranslate string
 //go:embed readingprompt/translate.version.txt
 var aiPromptTranslateVersion string
 
+//go:embed checklistprompt/prompt.txt
+var aiPromptChecklist string
+
+//go:embed checklistprompt/version.txt
+var aiPromptChecklistVersion string
+
 const (
 	AIProfileWenyan    = "wenyan"
 	AIProfileTranslate = "translate"
+	AIProfileChecklist = "checklist"
 	aiDefaultProfile   = AIProfileWenyan
 
-	aiMaxRequestBytes = 64 << 10
-	aiMaxUnitsChars   = 3000
-	aiMaxUnits        = 12
-	aiMaxContextRunes = 400
-	aiMaxTitleRunes   = 200
-	aiMaxTokens       = 4000
-	aiTemperature     = 0.3
+	aiMaxRequestBytes    = 64 << 10
+	aiMaxUnitsChars      = 3000
+	aiMaxUnits           = 12
+	aiMaxTitleRunes      = 200
+	aiMaxTokens          = 4000
+	aiTemperature        = 0.3
+	aiMaxChecklistChars  = 10000
+	aiChecklistMaxTokens = 3000
 )
 
 // aiPromptProfile 一种阅读模式对应的模型、提示词与版本；
@@ -92,6 +100,10 @@ func NewAIConfigFromEnv() *AIConfig {
 	if translateModel == "" {
 		translateModel = model
 	}
+	checklistModel := strings.TrimSpace(os.Getenv("SILICONFLOW_MODEL_CHECKLIST"))
+	if checklistModel == "" {
+		checklistModel = model
+	}
 	timeout := 120
 	if value, err := strconv.Atoi(os.Getenv("AI_TIMEOUT_SECONDS")); err == nil && value > 0 {
 		timeout = value
@@ -113,6 +125,12 @@ func NewAIConfigFromEnv() *AIConfig {
 			Prompt:        aiPromptTranslate,
 			PromptVersion: embeddedVersion(aiPromptTranslateVersion, "translate-unknown"),
 		},
+		AIProfileChecklist: {
+			Name:          AIProfileChecklist,
+			Model:         checklistModel,
+			Prompt:        aiPromptChecklist,
+			PromptVersion: embeddedVersion(aiPromptChecklistVersion, "checklist-unknown"),
+		},
 	}
 	for name, profile := range profiles {
 		profile.ServiceID = fmt.Sprintf("%s|%s|%s", host, profile.Model, profile.PromptVersion)
@@ -125,8 +143,7 @@ func NewAIConfigFromEnv() *AIConfig {
 		Timeout:       time.Duration(timeout) * time.Second,
 		Enabled:       key != "" && host != "",
 		Profiles:      profiles,
-		// 当前页 + 后五页预译会在短时间产生多次请求，10 次/分钟会把预译打死；
-		// 60 次/分钟仍能挡住把代理当通用 LLM 刷的用法。
+		// 只翻译当前页后请求量明显下降；60 次/分钟仍能挡住把代理当通用 LLM 刷的用法。
 		limiter: newAILimiter(60, time.Minute),
 	}
 }
@@ -148,12 +165,10 @@ type aiUnit struct {
 	Text  string `json:"text"`
 }
 
-func buildAIUnitUserMessage(bookTitle, before string, units []aiUnit, pageEnd, after string) string {
+func buildAIUnitUserMessage(bookTitle string, units []aiUnit) string {
 	var builder strings.Builder
 	builder.WriteString("【书名】")
 	builder.WriteString(bookTitle)
-	builder.WriteString("\n【上文】\n")
-	builder.WriteString(before)
 	builder.WriteString("\n【待译单元】\n")
 	for index, unit := range units {
 		if index > 0 {
@@ -161,10 +176,6 @@ func buildAIUnitUserMessage(bookTitle, before string, units []aiUnit, pageEnd, a
 		}
 		builder.WriteString(fmt.Sprintf("【单元%d】\n%s", index+1, unit.Text))
 	}
-	builder.WriteString("\n【本页结束处】\n")
-	builder.WriteString(pageEnd)
-	builder.WriteString("\n【下文】\n")
-	builder.WriteString(after)
 	return builder.String()
 }
 
@@ -364,9 +375,6 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Profile   string   `json:"profile"`
 		BookTitle string   `json:"bookTitle"`
-		Before    string   `json:"before"`
-		After     string   `json:"after"`
-		PageEnd   string   `json:"pageEnd"`
 		Units     []aiUnit `json:"units"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -408,8 +416,7 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 		units = append(units, aiUnit{Text: text})
 	}
 	if len(units) > aiMaxUnits || totalUnits > aiMaxUnitsChars ||
-		runeCount(bookTitle) > aiMaxTitleRunes || runeCount(body.PageEnd) > 200 ||
-		runeCount(body.Before) > aiMaxContextRunes || runeCount(body.After) > aiMaxContextRunes {
+		runeCount(bookTitle) > aiMaxTitleRunes {
 		status = http.StatusRequestEntityTooLarge
 		writeAIError(w, r, status, "payload_too_large", "请求内容超过上限")
 		return
@@ -419,7 +426,7 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 		"model": profile.Model,
 		"messages": []map[string]string{
 			{"role": "system", "content": strings.TrimSpace(profile.Prompt)},
-			{"role": "user", "content": buildAIUnitUserMessage(bookTitle, body.Before, units, body.PageEnd, body.After)},
+			{"role": "user", "content": buildAIUnitUserMessage(bookTitle, units)},
 		},
 		"stream":      true,
 		"temperature": aiTemperature,
@@ -508,4 +515,156 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// aiChecklist 接收一段未格式化文本，调用模型返回结构化 JSON 文本。
+// 只做代理与限流，不落库、不记录正文；JSON 解析和清洗由前端完成。
+func (s *Server) aiChecklist(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
+	status := http.StatusOK
+	modelForLog := ""
+	defer func() {
+		log.Printf("[ai] requestId=%s status=%d duration=%s model=%s",
+			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog)
+	}()
+
+	if s.ai == nil || !s.ai.Enabled {
+		status = http.StatusServiceUnavailable
+		writeAIError(w, r, status, "ai_disabled", "AI 整理未配置")
+		return
+	}
+
+	user, _ := userOf(r)
+	release, retry, ok := s.ai.limiter.acquire(user.UID + "|" + remoteIP(r))
+	if !ok {
+		status = http.StatusTooManyRequests
+		w.Header().Set("Retry-After", strconv.Itoa(retry))
+		writeAIError(w, r, status, "ai_rate_limited", "请求过于频繁，请稍后重试")
+		return
+	}
+	defer release()
+
+	r.Body = http.MaxBytesReader(w, r.Body, aiMaxRequestBytes)
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			status = http.StatusRequestEntityTooLarge
+			writeAIError(w, r, status, "payload_too_large", "请求内容超过上限")
+			return
+		}
+		status = http.StatusBadRequest
+		writeAIError(w, r, status, "invalid_argument", "请求体格式不正确")
+		return
+	}
+
+	text := strings.TrimSpace(body.Text)
+	if text == "" {
+		status = http.StatusBadRequest
+		writeAIError(w, r, status, "invalid_argument", "请粘贴需要整理的清单内容")
+		return
+	}
+	if runeCount(text) > aiMaxChecklistChars {
+		status = http.StatusRequestEntityTooLarge
+		writeAIError(w, r, status, "payload_too_large", "内容过长，请精简后再试")
+		return
+	}
+
+	profile, ok := s.ai.profile(AIProfileChecklist)
+	if !ok {
+		status = http.StatusInternalServerError
+		writeAIError(w, r, status, "ai_upstream_error", "AI 整理未配置")
+		return
+	}
+	modelForLog = profile.Model
+
+	payload, err := json.Marshal(map[string]any{
+		"model": profile.Model,
+		"messages": []map[string]string{
+			{"role": "system", "content": strings.TrimSpace(profile.Prompt)},
+			{"role": "user", "content": text},
+		},
+		"stream":      false,
+		"temperature": 0.1,
+		"max_tokens":  aiChecklistMaxTokens,
+		"response_format": map[string]string{
+			"type": "json_object",
+		},
+	})
+	if err != nil {
+		status = http.StatusInternalServerError
+		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), s.ai.Timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.ai.BaseURL+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		status = http.StatusInternalServerError
+		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+s.ai.APIKey)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	client := &http.Client{
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
+		if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+			status = http.StatusGatewayTimeout
+			writeAIError(w, r, status, "ai_timeout", "AI 整理超时")
+			return
+		}
+		status = http.StatusBadGateway
+		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
+		code, message := mapUpstreamError(resp.StatusCode)
+		status = http.StatusBadGateway
+		if code == "ai_rate_limited" {
+			status = http.StatusTooManyRequests
+			if value := resp.Header.Get("Retry-After"); value != "" {
+				w.Header().Set("Retry-After", value)
+			}
+		} else if code == "ai_timeout" {
+			status = http.StatusGatewayTimeout
+			message = "AI 整理超时"
+		}
+		writeAIError(w, r, status, code, message)
+		return
+	}
+
+	var upstream struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&upstream); err != nil ||
+		len(upstream.Choices) == 0 || strings.TrimSpace(upstream.Choices[0].Message.Content) == "" {
+		status = http.StatusBadGateway
+		writeAIError(w, r, status, "ai_upstream_error", "AI 没有返回可用内容，请重试")
+		return
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{
+		"content": upstream.Choices[0].Message.Content,
+	})
 }

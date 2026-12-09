@@ -92,6 +92,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	// AI 阅读：requestId 在鉴权前生成，401/503 也能按同一 ID 排查
 	mux.HandleFunc("GET /api/v1/ai/config", withRequestID(s.aiAuth(s.aiConfig)))
 	mux.HandleFunc("POST /api/v1/ai/reading", withRequestID(s.aiAuth(s.aiReading)))
+	mux.HandleFunc("POST /api/v1/ai/checklist", withRequestID(s.aiAuth(s.aiChecklist)))
 
 	// 认证：均为同源 JSON 接口，未登录返回 401
 	mux.HandleFunc("POST /api/v1/auth/request", s.authRequest)
