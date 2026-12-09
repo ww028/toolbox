@@ -73,6 +73,8 @@ type AIConfig struct {
 	Timeout       time.Duration
 	Enabled       bool
 	Profiles      map[string]aiPromptProfile
+	// userKeyCipher 负责加解密用户个人 Key；为空表示服务端未开放个人 Key
+	userKeyCipher *aiKeyCipher
 	limiter       *aiLimiter
 }
 
@@ -143,6 +145,7 @@ func NewAIConfigFromEnv() *AIConfig {
 		Timeout:       time.Duration(timeout) * time.Second,
 		Enabled:       key != "" && host != "",
 		Profiles:      profiles,
+		userKeyCipher: newAIKeyCipher(os.Getenv("USER_AI_KEY_SECRET")),
 		// 只翻译当前页后请求量明显下降；60 次/分钟仍能挡住把代理当通用 LLM 刷的用法。
 		limiter: newAILimiter(60, time.Minute),
 	}
@@ -320,12 +323,22 @@ func (s *Server) aiAuth(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) aiConfig(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if s.ai == nil || !s.ai.Enabled {
+	if s.ai == nil {
 		writeJSON(w, http.StatusOK, map[string]any{
-			"enabled":       false,
-			"promptVersion": embeddedVersion(aiPromptWenyanVersion, "wenyan-unknown"),
+			"enabled":          false,
+			"serverKeyEnabled": false,
+			"userKeyEnabled":   false,
+			"userKeySet":       false,
+			"promptVersion":    embeddedVersion(aiPromptWenyanVersion, "wenyan-unknown"),
 		})
 		return
+	}
+	userKeySet := false
+	if s.ai.userKeyCipher != nil && s.aiKeys != nil {
+		if user, ok := userOf(r); ok {
+			record, err := s.aiKeys.GetUserAIKey(r.Context(), user.UID)
+			userKeySet = err == nil && record != nil
+		}
 	}
 	profiles := make(map[string]any, len(s.ai.Profiles))
 	for name, profile := range s.ai.Profiles {
@@ -337,12 +350,15 @@ func (s *Server) aiConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	def := s.ai.Profiles[aiDefaultProfile]
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":       true,
-		"model":         def.Model,
-		"promptVersion": def.PromptVersion,
-		"recipientHost": s.ai.RecipientHost,
-		"serviceId":     def.ServiceID,
-		"profiles":      profiles,
+		"enabled":          s.ai.Enabled || userKeySet,
+		"serverKeyEnabled": s.ai.Enabled,
+		"userKeyEnabled":   s.ai.userKeyCipher != nil,
+		"userKeySet":       userKeySet,
+		"model":            def.Model,
+		"promptVersion":    def.PromptVersion,
+		"recipientHost":    s.ai.RecipientHost,
+		"serviceId":        def.ServiceID,
+		"profiles":         profiles,
 	})
 }
 
@@ -355,7 +371,8 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog)
 	}()
 
-	if s.ai == nil || !s.ai.Enabled {
+	apiKey, hasKey := s.resolveAIKey(r)
+	if !hasKey {
 		status = http.StatusServiceUnavailable
 		writeAIError(w, r, status, "ai_disabled", "AI 阅读未配置")
 		return
@@ -446,7 +463,7 @@ func (s *Server) aiReading(w http.ResponseWriter, r *http.Request) {
 		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+s.ai.APIKey)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 
@@ -528,7 +545,8 @@ func (s *Server) aiChecklist(w http.ResponseWriter, r *http.Request) {
 			requestIDOf(r), status, time.Since(started).Round(time.Millisecond), modelForLog)
 	}()
 
-	if s.ai == nil || !s.ai.Enabled {
+	apiKey, hasKey := s.resolveAIKey(r)
+	if !hasKey {
 		status = http.StatusServiceUnavailable
 		writeAIError(w, r, status, "ai_disabled", "AI 整理未配置")
 		return
@@ -607,7 +625,7 @@ func (s *Server) aiChecklist(w http.ResponseWriter, r *http.Request) {
 		writeAIError(w, r, status, "ai_upstream_error", "AI 服务暂时不可用")
 		return
 	}
-	req.Header.Set("Authorization", "Bearer "+s.ai.APIKey)
+	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 

@@ -34,6 +34,7 @@ type Server struct {
 	quota        store.QuotaStore
 	allowlist    store.AllowlistStore
 	checklists   store.ChecklistStore
+	aiKeys       store.UserAIKeyStore
 	transferDir  string
 	transferMax  int64
 	maxUpload    int64
@@ -43,7 +44,7 @@ type Server struct {
 	minFreeDisk int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
@@ -62,6 +63,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 		quota:        quota,
 		allowlist:    allowlist,
 		checklists:   checklists,
+		aiKeys:       aiKeys,
 		transferDir:  transferDir,
 		transferMax:  transferMax,
 		maxUpload:    maxUploadBytes,
@@ -93,6 +95,8 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("GET /api/v1/ai/config", withRequestID(s.aiAuth(s.aiConfig)))
 	mux.HandleFunc("POST /api/v1/ai/reading", withRequestID(s.aiAuth(s.aiReading)))
 	mux.HandleFunc("POST /api/v1/ai/checklist", withRequestID(s.aiAuth(s.aiChecklist)))
+	mux.HandleFunc("PUT /api/v1/ai/key", withRequestID(s.aiAuth(s.putAIKey)))
+	mux.HandleFunc("DELETE /api/v1/ai/key", withRequestID(s.aiAuth(s.deleteAIKey)))
 
 	// 认证：均为同源 JSON 接口，未登录返回 401
 	mux.HandleFunc("POST /api/v1/auth/request", s.authRequest)

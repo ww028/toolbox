@@ -45,5 +45,6 @@ AI 阅读接口（均需登录）：
 
 - `GET /api/v1/ai/config`：只返回启用状态、各模式的模型、提示词版本、`serviceId` 和接收域名，不返回 Key。
 - `POST /api/v1/ai/reading`：OpenAI 兼容 SSE 透传，请求体含 `profile`（`wenyan` / `translate`，省略时默认 `wenyan`）、书名与当前页单元（单元正文含【句N】标记，页首/页尾跨页段落含少量页外文字）；服务端按模式选择提示词与模型，不接收客户端 system prompt。
+- `PUT / DELETE /api/v1/ai/key`：登录；保存 / 清除当前账号的个人 AI Key。Key 由 `USER_AI_KEY_SECRET` 派生密钥加密后存入 `account_ai_key`，接口只返回是否已设置，不回显 Key；未配置该变量时返回 503。
 - 每用户 + IP 限速 60 次/分钟、同时 1 个请求；日志只记录 requestId、模型、耗时、状态，不记录正文、书名或 Key。
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError } from '@/lib/api/client'
-import { getServerAiConfig, type ServerAiConfig } from '@/lib/api/ai'
+import { clearUserAiKey, getServerAiConfig, saveUserAiKey, type ServerAiConfig } from '@/lib/api/ai'
 import { isLocalMode } from '@/lib/repo'
 import {
   AI_MODEL_SUGGESTIONS,
@@ -24,6 +24,9 @@ export default function AiSettingsPage() {
   const [error, setError] = useState('')
   const [serverConfig, setServerConfig] = useState<ServerAiConfig | null>(null)
   const [serverError, setServerError] = useState('')
+  const [userKeyInput, setUserKeyInput] = useState('')
+  const [userKeyBusy, setUserKeyBusy] = useState(false)
+  const [userKeyNotice, setUserKeyNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
 
   const savedKey = getKeyForBase(settings.baseUrl)
   const customModel = !AI_MODEL_SUGGESTIONS.includes(settings.model)
@@ -77,18 +80,66 @@ export default function AiSettingsPage() {
     window.setTimeout(() => setNotice(''), 3000)
   }
 
+  const refreshServerConfig = async () => {
+    try {
+      setServerConfig(await getServerAiConfig())
+      setServerError('')
+    } catch (err) {
+      setServerError(err instanceof ApiError ? err.message : '加载服务端 AI 配置失败')
+    }
+  }
+
+  const saveUserKey = async () => {
+    const key = userKeyInput.trim()
+    if (!key) {
+      setUserKeyNotice({ tone: 'error', text: '请输入个人 Key' })
+      return
+    }
+    setUserKeyBusy(true)
+    setUserKeyNotice(null)
+    try {
+      await saveUserAiKey(key)
+      setUserKeyInput('')
+      await refreshServerConfig()
+      setUserKeyNotice({ tone: 'ok', text: '已保存个人 Key，之后的 AI 请求会优先使用它' })
+    } catch (err) {
+      setUserKeyNotice({ tone: 'error', text: err instanceof ApiError ? err.message : '保存个人 Key 失败' })
+    } finally {
+      setUserKeyBusy(false)
+    }
+  }
+
+  const clearUserKey = async () => {
+    if (!window.confirm('清除已保存的个人 Key？清除后会回退到服务端 Key。')) return
+    setUserKeyBusy(true)
+    setUserKeyNotice(null)
+    try {
+      await clearUserAiKey()
+      await refreshServerConfig()
+      setUserKeyNotice({ tone: 'ok', text: '已清除个人 Key' })
+    } catch (err) {
+      setUserKeyNotice({ tone: 'error', text: err instanceof ApiError ? err.message : '清除个人 Key 失败' })
+    } finally {
+      setUserKeyBusy(false)
+    }
+  }
+
   if (!isLocalMode) {
     return (
       <section className="page ai-settings-page">
         <h1 className="page__title">AI 设置</h1>
-        <p className="page__subtitle">服务器版的 AI 配置由部署环境统一管理，浏览器不保存第三方密钥。</p>
+        <p className="page__subtitle">
+          服务器版的模型与请求地址由部署环境统一管理；你可以填写自己的 API Key，只加密保存在服务端。
+        </p>
         <div className="ai-settings-card">
           {serverError && <p className="ai-settings-error">{serverError}</p>}
           {!serverError && !serverConfig && <p className="ai-settings-note">正在读取服务端配置…</p>}
           {serverConfig && (
             <>
               <p className="ai-settings-status">
-                {serverConfig.enabled ? '服务端 AI 已启用' : '服务端 AI 未配置'}
+                {serverConfig.serverKeyEnabled
+                  ? (serverConfig.userKeySet ? '服务端 AI 已启用，AI 请求优先使用你的个人 Key。' : '服务端 AI 已启用，当前使用服务端 Key。')
+                  : (serverConfig.userKeySet ? '服务端未配置统一 Key，当前使用你的个人 Key。' : '服务端 AI 未配置。')}
                 {serverConfig.model ? ` · 默认模型 ${serverConfig.model}` : ''}
               </p>
               {serverConfig.recipientHost && (
@@ -105,11 +156,59 @@ export default function AiSettingsPage() {
                 </ul>
               )}
               <p className="ai-settings-note">
-                如需修改请求地址、模型或 Key，请调整服务端 SILICONFLOW_* 环境变量并重启后端。
+                如需修改请求地址或模型，请调整服务端 SILICONFLOW_* 环境变量并重启后端。
               </p>
             </>
           )}
         </div>
+
+        {serverConfig && (serverConfig.userKeyEnabled ? (
+          <div className="ai-settings-card">
+            <p className="ai-settings-status">
+              {serverConfig.userKeySet ? '已保存个人 Key' : '未设置个人 Key'}
+            </p>
+            <div className="ai-settings-grid">
+              <label className="ai-settings-field ai-settings-field--wide">
+                <span>个人 API Key</span>
+                <input
+                  className="ai-settings-input"
+                  type="password"
+                  autoComplete="off"
+                  value={userKeyInput}
+                  placeholder={serverConfig.userKeySet ? '已保存（不回显），输入新 Key 可覆盖' : '粘贴你的 SiliconFlow Key'}
+                  onChange={(event) => setUserKeyInput(event.target.value)}
+                  disabled={userKeyBusy}
+                />
+              </label>
+            </div>
+            <p className="ai-settings-note">
+              Key 只加密保存在服务端，保存后不回显；模型与请求地址仍由服务端统一配置。
+            </p>
+            <div className="ai-settings-actions">
+              <button
+                type="button"
+                className="primary-button"
+                disabled={userKeyBusy || !userKeyInput.trim()}
+                onClick={() => void saveUserKey()}
+              >
+                {userKeyBusy ? '保存中…' : '保存个人 Key'}
+              </button>
+              {serverConfig.userKeySet && (
+                <button type="button" className="ghost-button" disabled={userKeyBusy} onClick={() => void clearUserKey()}>
+                  清除个人 Key
+                </button>
+              )}
+            </div>
+            {userKeyNotice && (
+              <p className={userKeyNotice.tone === 'ok' ? 'ai-settings-success' : 'ai-settings-error'}>{userKeyNotice.text}</p>
+            )}
+          </div>
+        ) : (
+          <div className="ai-settings-card">
+            <p className="ai-settings-status">服务端未开启个人 Key</p>
+            <p className="ai-settings-note">AI 使用服务端统一配置；如需使用自己的额度，请让部署者配置 USER_AI_KEY_SECRET。</p>
+          </div>
+        ))}
       </section>
     )
   }

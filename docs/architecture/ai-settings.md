@@ -15,9 +15,9 @@
 | 形态 | 行为 |
 |---|---|
 | 纯前端版 | 页面可编辑 Base URL、模型、API Key；Key 只存当前浏览器 |
-| 服务器版 | 页面只读展示「由服务端统一配置」，不出现 Key 与请求地址输入框 |
+| 服务器版 | 模型与请求地址由服务端统一配置；用户可选填个人 Key，加密存服务端，只影响自己的 AI 请求 |
 
-服务器版继续使用 `SILICONFLOW_*` 环境变量，避免第三方 Key 出现在前端界面或浏览器请求中。
+服务器版默认使用 `SILICONFLOW_*` 环境变量。个人 Key 仅加密保存在服务端，保存后不回显，AI 请求仍走服务端代理，浏览器不再携带 Key。
 
 ## 页面与菜单
 
@@ -61,6 +61,68 @@
 - 修改 `frontend/src/tools/packing-list/components/AiOrganizeDialog.tsx`：移除内嵌设置
 - 删除 `frontend/src/tools/ebook-reader/ai/settings.ts`、`frontend/src/tools/packing-list/ai/settings.ts`
 
+## 服务器版个人 Key
+
+服务器版允许登录用户填写自己的 SiliconFlow Key，使用自己的额度；模型与请求地址仍由服务端统一控制，用户只能覆盖 Key。
+
+### 优先级
+
+个人 Key > 服务端 `SILICONFLOW_API_KEY`；两者都没有时 AI 接口返回 `ai_disabled`。个人 Key 只用于当前账号的请求，不影响其他账号。
+
+### 数据模型
+
+迁移 `0012_user_ai_key.sql` 新增：
+
+```sql
+CREATE TABLE IF NOT EXISTS account_ai_key (
+  uid        VARCHAR(64)  PRIMARY KEY,
+  ciphertext TEXT         NOT NULL,
+  nonce      VARCHAR(32)  NOT NULL,
+  updated_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+```
+
+只存密文与 nonce，不存明文；没有任何回读 Key 的接口。
+
+### 加密
+
+- 新增 `USER_AI_KEY_SECRET` 环境变量；为空或少于 16 字符表示不开放个人 Key，建议使用 32 字节随机值。
+- AES-256-GCM，12 字节随机 nonce，密钥由 `SHA-256(USER_AI_KEY_SECRET)` 派生，AAD 绑定 uid，避免密文被换到其他账号。
+- 轮换 `USER_AI_KEY_SECRET` 会使旧密文无法解密，用户需要重新填写；服务端此时回退服务端 Key，没有服务端 Key 则提示重新保存个人 Key。
+
+### 接口
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| PUT | `/api/v1/ai/key` | 登录；请求体 `{ "key": "..." }`；加密保存，只返回 `{ "userKeySet": true }`，不回显 Key |
+| DELETE | `/api/v1/ai/key` | 登录；删除个人 Key，回退服务端 Key |
+| GET | `/api/v1/ai/config` | 增加 `userKeyEnabled`（服务端是否开放个人 Key）与 `userKeySet`（当前账号是否已设置），不返回 Key |
+
+请求体限制 4 KB；Key 为空或超过 512 字符返回 400；未配置 `USER_AI_KEY_SECRET` 时 PUT/DELETE 返回 503 `user_key_disabled`。
+
+### AI 请求选 Key
+
+- `resolveAIKey(uid)`：有个人 Key 且解密成功时使用个人 Key；否则使用服务端 Key；都没有时返回 503 `ai_disabled`。
+- 解密失败按未设置个人 Key 处理并回退服务端 Key；没有服务端 Key 时提示重新保存个人 Key。
+- 每用户限流、并发限制与日志字段不变；日志不记录 Key、正文或书名。
+
+### 页面
+
+- 服务器版「AI 设置」在服务端配置下方增加「个人 API Key」：
+  - 状态：已保存个人 Key / 未设置（使用服务端 Key）
+  - 密码输入 + 保存；已设置时提供清除（二次确认）
+  - 文案：Key 只加密保存在服务端，保存后不回显；模型与请求地址仍由服务端统一配置
+  - 未配置 `USER_AI_KEY_SECRET` 时显示「服务端未开启个人 Key」，不展示输入框
+- 纯前端版页面逻辑不变。
+- 电子书 AI 与出行清单 AI 的可用状态改为「服务端 Key 已配置 或 已保存个人 Key」。
+
+### 边界
+
+- 不提供 Key 回读、导出；数据库备份包含密文。
+- 不支持自定义 Base URL 或模型，避免服务端代理变成 SSRF 跳板或不受控模型入口。
+- 生产必须 HTTPS；HTTP 部署下不建议开放个人 Key。
+- AI 同意弹窗的接收方与发送范围不变，仍是同一个 SiliconFlow 服务。
+
 ## 验收标准
 
 1. 侧栏出现「AI 设置」，可进入页面。
@@ -68,8 +130,12 @@
 3. 出行清单 AI 整理直接使用该配置，弹窗内不再出现请求地址/模型/Key。
 4. 电子书 AI 阅读直接使用该配置，设置面板不再出现地址/模型/Key 表单。
 5. 旧版电子书或出行清单配置首次读取后自动迁移。
-6. 服务器版页面不出现 Key 输入框，并展示服务端配置状态。
-7. 390px 与 1440px 下页面无横向溢出，构建与测试通过。
+6. 服务器版未配置 `USER_AI_KEY_SECRET` 时不显示个人 Key 输入，PUT/DELETE 返回 503。
+7. 配置后保存个人 Key，`GET /ai/config` 返回 `userKeySet:true`，不回显 Key；电子书与出行清单请求使用个人 Key（mock 上游核对 Authorization）。
+8. 清除个人 Key 后回退服务端 Key；服务端 Key 也未配置时返回 `ai_disabled`。
+9. 服务端 Key 未配置但个人 Key 已设置时，两处 AI 仍可用。
+10. 日志、错误响应与浏览器请求不出现明文 Key（首次保存请求除外）。
+11. 390px 与 1440px 下页面无横向溢出，构建与测试通过。
 
 ## 实施进度
 
@@ -78,6 +144,19 @@
 - [x] 出行清单、电子书改造
 - [x] 构建与浏览器验收
 - [x] 验收记录回写
+- [x] 个人 Key 迁移与 store
+- [x] 加密与 AI 选 Key
+- [x] PUT/DELETE 接口与 config 字段
+- [x] AI 设置页个人 Key 区块
+- [ ] 个人 Key 浏览器验收（19423 未配置 AUTH_SECRET / USER_AI_KEY_SECRET，待启用登录与加密密钥后验证）
+
+## 个人 Key 验证记录（2026-12-09）
+
+- 后端单测覆盖：AES-GCM 加解密往返、uid 绑定、错误密钥无法解密、个人 Key 优先于服务端 Key、无 Key 时回退、PUT/DELETE 接口、config 的 `userKeyEnabled` / `userKeySet` 字段，且响应不回显 Key。
+- `go test ./...` 通过。
+- `pnpm typecheck`、`pnpm build:local`、`pnpm build` 通过。
+- 19421 纯前端版 `/settings/ai` 浏览器实测：标题、请求地址、模型、API Key 正常渲染，无错误；本地模式不出现「个人 API Key」分区。
+- 未测：服务器版页面保存/清除个人 Key 的浏览器交互，以及真实请求头使用个人 Key 的端到端验证；当前 19423 未启用登录能力（`AUTH_SECRET` 为空）且未配置 `USER_AI_KEY_SECRET`。
 
 ## 验收记录（2026-12-08）
 
