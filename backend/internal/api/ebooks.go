@@ -75,40 +75,45 @@ func (s *Server) addEbook(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
-			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "上传内容超过限制")
+			writeError(w, http.StatusRequestEntityTooLarge, "file_too_large",
+				fmt.Sprintf("上传内容超过限制：EPUB 最大 %d MB，封面最大 2 MB", s.maxEbook>>20))
 			return
 		}
-		writeError(w, http.StatusBadRequest, "invalid_argument", "请使用 multipart/form-data 并携带 file 字段")
+		writeError(w, http.StatusBadRequest, "invalid_argument", "上传请求格式不正确，请重新选择 EPUB 后重试")
 		return
 	}
 	defer func() { _ = r.MultipartForm.RemoveAll() }()
 
 	file, header, err := r.FormFile("file")
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_argument", "没有收到 EPUB 文件")
+		writeError(w, http.StatusBadRequest, "invalid_argument", "没有收到 EPUB 文件，请重新选择文件后重试")
 		return
 	}
 	defer func() { _ = file.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(file, s.maxEbook+1))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_argument", "读取 EPUB 失败")
+		writeError(w, http.StatusBadRequest, "invalid_argument", "读取 EPUB 失败，请重新选择文件后重试")
 		return
 	}
 	if int64(len(data)) > s.maxEbook {
 		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large",
-			fmt.Sprintf("EPUB 不能超过 %d MB", s.maxEbook>>20))
+			fmt.Sprintf("EPUB 不能超过 %d MB，请压缩或拆分后再导入", s.maxEbook>>20))
 		return
 	}
-	if !strings.EqualFold(filepath.Ext(header.Filename), ".epub") || !isZip(data) {
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "仅支持标准 EPUB 文件")
+	if !strings.EqualFold(filepath.Ext(header.Filename), ".epub") {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "仅支持 .epub 文件，请确认文件扩展名")
+		return
+	}
+	if !isZip(data) {
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_type", "文件不是有效的 EPUB（ZIP 结构校验失败），请重新导出后再试")
 		return
 	}
 
 	var meta ebookMetadata
 	if raw := strings.TrimSpace(r.FormValue("metadata")); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &meta); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_argument", "metadata 不是合法 JSON")
+			writeError(w, http.StatusBadRequest, "invalid_argument", "上传元数据格式不正确")
 			return
 		}
 	}
@@ -179,12 +184,16 @@ func (s *Server) addEbook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ebookRaw(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(w, r)
+	id, ok := parseEbookID(w, r)
 	if !ok {
 		return
 	}
 	data, filename, err := s.ebooks.EbookBytes(r.Context(), ownerOf(r), id)
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "电子书不存在，可能已被删除")
+			return
+		}
 		writeServerError(w, err)
 		return
 	}
@@ -195,12 +204,16 @@ func (s *Server) ebookRaw(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ebookCover(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(w, r)
+	id, ok := parseEbookID(w, r)
 	if !ok {
 		return
 	}
 	data, mime, err := s.ebooks.EbookCover(r.Context(), ownerOf(r), id)
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "封面不存在或电子书已被删除")
+			return
+		}
 		writeServerError(w, err)
 		return
 	}
@@ -210,7 +223,7 @@ func (s *Server) ebookCover(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) updateEbook(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(w, r)
+	id, ok := parseEbookID(w, r)
 	if !ok {
 		return
 	}
@@ -230,7 +243,7 @@ func (s *Server) updateEbook(w http.ResponseWriter, r *http.Request) {
 	if body.Author != nil {
 		author := strings.TrimSpace(*body.Author)
 		if utf8.RuneCountInString(author) > ebookNameMaxRunes {
-			writeError(w, http.StatusBadRequest, "invalid_argument", "作者名过长")
+			writeError(w, http.StatusBadRequest, "invalid_argument", "作者名不能超过 255 字")
 			return
 		}
 		body.Author = &author
@@ -238,17 +251,17 @@ func (s *Server) updateEbook(w http.ResponseWriter, r *http.Request) {
 	if body.Language != nil {
 		language := strings.TrimSpace(*body.Language)
 		if utf8.RuneCountInString(language) > 32 {
-			writeError(w, http.StatusBadRequest, "invalid_argument", "语言标记过长")
+			writeError(w, http.StatusBadRequest, "invalid_argument", "语言标记不能超过 32 字")
 			return
 		}
 		body.Language = &language
 	}
 	if body.AIProfile != nil && !validAIProfile(*body.AIProfile) {
-		writeError(w, http.StatusBadRequest, "invalid_argument", "AI 阅读模式不合法")
+		writeError(w, http.StatusBadRequest, "invalid_argument", "AI 阅读模式不合法，只能是 wenyan 或 translate")
 		return
 	}
 	if body.CFI != nil && utf8.RuneCountInString(*body.CFI) > 512 {
-		writeError(w, http.StatusBadRequest, "invalid_argument", "阅读位置过长")
+		writeError(w, http.StatusBadRequest, "invalid_argument", "阅读位置记录不能超过 512 字符")
 		return
 	}
 	if body.Percentage != nil {
@@ -275,6 +288,10 @@ func (s *Server) updateEbook(w http.ResponseWriter, r *http.Request) {
 		LastReadAt:  lastRead,
 	})
 	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "电子书不存在，可能已被删除")
+			return
+		}
 		writeServerError(w, err)
 		return
 	}
@@ -282,11 +299,15 @@ func (s *Server) updateEbook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteEbook(w http.ResponseWriter, r *http.Request) {
-	id, ok := parseID(w, r)
+	id, ok := parseEbookID(w, r)
 	if !ok {
 		return
 	}
 	if err := s.ebooks.DeleteEbook(r.Context(), ownerOf(r), id); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "not_found", "电子书不存在，可能已被删除")
+			return
+		}
 		writeServerError(w, err)
 		return
 	}
@@ -330,17 +351,17 @@ func validateEbookMeta(meta *ebookMetadata, filename string) error {
 	}
 	meta.Author = strings.TrimSpace(meta.Author)
 	if utf8.RuneCountInString(meta.Author) > ebookNameMaxRunes {
-		return errors.New("作者名过长")
+		return errors.New("作者名不能超过 255 字")
 	}
 	meta.Language = strings.TrimSpace(meta.Language)
 	if utf8.RuneCountInString(meta.Language) > 32 {
-		return errors.New("语言标记过长")
+		return errors.New("语言标记不能超过 32 字")
 	}
 	if !validAIProfile(meta.AIProfile) {
-		return errors.New("AI 阅读模式不合法")
+		return errors.New("AI 阅读模式不合法，只能是 wenyan 或 translate")
 	}
 	if utf8.RuneCountInString(meta.CFI) > 512 {
-		return errors.New("阅读位置过长")
+		return errors.New("阅读位置记录不能超过 512 字符")
 	}
 	return nil
 }
@@ -362,6 +383,15 @@ func clampPercentage(pct float64) float64 {
 		return 1
 	}
 	return pct
+}
+
+func parseEbookID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_argument", "电子书 ID 不合法")
+		return 0, false
+	}
+	return id, true
 }
 
 // isZip 只认 ZIP 魔数：EPUB 本质是 ZIP，先挡掉明显不是电子书的文件。

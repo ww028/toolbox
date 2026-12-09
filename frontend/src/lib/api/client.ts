@@ -28,14 +28,19 @@ export class ApiError extends Error {
 export async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as { error?: { code?: string; message?: string } }
-    return new ApiError(
-      body.error?.message ?? `请求失败（${res.status}）`,
-      res.status,
-      body.error?.code ?? 'unknown',
-    )
+    if (body.error?.message) {
+      return new ApiError(body.error.message, res.status, body.error.code ?? 'unknown')
+    }
   } catch {
-    return new ApiError(`请求失败（${res.status}）`, res.status, 'unknown')
+    // 非 JSON 错误页（如 Nginx 413）走下面的状态码兜底
   }
+  if (res.status === 413) {
+    return new ApiError('上传内容超过服务器限制，请压缩文件或联系管理员调大上传上限', 413, 'file_too_large')
+  }
+  if (res.status === 401) {
+    return new ApiError('登录已失效，请重新登录', 401, 'unauthenticated')
+  }
+  return new ApiError(`请求失败（${res.status}）`, res.status, 'unknown')
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -22,7 +22,12 @@ interface ServerBook {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, init)
+  let res: Response
+  try {
+    res = await fetch(`${BASE}${path}`, init)
+  } catch {
+    throw new Error('无法连接服务器，请检查网络后重试')
+  }
   if (!res.ok) throw await parseError(res)
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
@@ -73,6 +78,15 @@ async function patchBook(id: number, patch: BookPatch) {
 const pending = new Map<number, BookPatch>()
 let queue: Promise<void> = Promise.resolve()
 
+type SaveErrorHandler = (message: string) => void
+let saveErrorHandler: SaveErrorHandler | null = null
+
+/** 阅读状态写回失败时通知页面展示，而不是只在控制台里报错 */
+export function subscribeSaveError(handler: SaveErrorHandler): () => void {
+  saveErrorHandler = handler
+  return () => { if (saveErrorHandler === handler) saveErrorHandler = null }
+}
+
 function updateBook(id: number, patch: BookPatch): Promise<void> {
   pending.set(id, { ...(pending.get(id) ?? {}), ...patch })
   queue = queue.then(async () => {
@@ -82,6 +96,8 @@ function updateBook(id: number, patch: BookPatch): Promise<void> {
     await patchBook(id, merged)
   }).catch(error => {
     console.warn('[ebook] 保存阅读状态失败', error)
+    const detail = error instanceof Error ? error.message : '请稍后重试'
+    saveErrorHandler?.(`阅读状态保存失败：${detail}`)
   })
   return queue
 }
@@ -125,6 +141,7 @@ function progressPatch(book: Book): BookPatch {
  * 成功后删掉本地副本；失败的书留在本地，下次加载重试。
  */
 let migrated: Promise<void> | undefined
+let migrationFailures = 0
 
 function migrateLocalBooks(): Promise<void> {
   if (!migrated) migrated = runMigration()
@@ -132,6 +149,7 @@ function migrateLocalBooks(): Promise<void> {
 }
 
 async function runMigration() {
+  migrationFailures = 0
   let locals: Book[]
   try {
     locals = await localBookLibrary.listBooks()
@@ -147,9 +165,16 @@ async function runMigration() {
       if (!created) await patchBook(book.id, progressPatch(local))
       await localBookLibrary.removeBook(local.id)
     } catch (error) {
+      migrationFailures += 1
       console.warn('[ebook] 本地书籍迁移失败，下次加载重试', local.title, error)
     }
   }
+}
+
+/** 服务器版书架读取后调用：告诉用户旧本地书是否有迁移失败，避免书“看起来消失了” */
+export function ebookMigrationWarning(): string | null {
+  if (!migrationFailures) return null
+  return `有 ${migrationFailures} 本本地书籍未能迁移到服务器，已保留在浏览器本地，刷新页面可重试。`
 }
 
 async function listBooks(): Promise<Book[]> {
@@ -179,7 +204,12 @@ async function addBook(file: File): Promise<Book> {
 }
 
 async function bookFile(id: number): Promise<ArrayBuffer> {
-  const res = await fetch(`${BASE}/ebooks/${id}/raw`)
+  let res: Response
+  try {
+    res = await fetch(`${BASE}/ebooks/${id}/raw`)
+  } catch {
+    throw new Error('无法连接服务器，请检查网络后重试')
+  }
   if (!res.ok) throw await parseError(res)
   return res.arrayBuffer()
 }

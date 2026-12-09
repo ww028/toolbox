@@ -13,7 +13,7 @@ import {
   loadConsent, loadLocalSettings, saveConsent, type AiConsent, type LocalAiSettings,
 } from '@/lib/ai/settings'
 import { applyTheme, THEME_BG, THEME_NAME, THEMES, type Flow, type Theme } from './theme'
-import { bookFile, updateBook, type Annotation, type AnnotationColor, type Book, type Bookmark } from './library'
+import { bookFile, subscribeSaveError, updateBook, type Annotation, type AnnotationColor, type Book, type Bookmark } from './library'
 
 interface TocItem { label: string; href: string; subitems?: TocItem[] }
 type Panel = 'toc' | 'bookmarks' | 'annotations' | 'settings' | null
@@ -229,6 +229,7 @@ export default function Reader({ book, onBack, onMeta }: {
   const [currentHref, setCurrentHref] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  useEffect(() => subscribeSaveError(message => setError(message)), [])
   const [ready, setReady] = useState(false)
   const [chapterPage, setChapterPage] = useState({ page: 0, total: 0 })
   const [bookPage, setBookPage] = useState({ page: 0, total: 0 })

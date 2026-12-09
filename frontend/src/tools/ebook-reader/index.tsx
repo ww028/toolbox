@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { isLocalMode } from '@/lib/repo'
-import { addBook, detectBookLanguage, listBooks, removeBook, updateBook, type Book } from './library'
+import { addBook, detectBookLanguage, listBooks, removeBook, takeMigrationWarning, updateBook, type Book } from './library'
 import EpubMaker from './components/EpubMaker'
 import Reader from './Reader'
 import './style.css'
@@ -86,7 +86,11 @@ export default function EbookReader() {
 
   useEffect(() => {
     let active = true
-    listBooks().then(items => { if (active) setBooks(items) })
+    listBooks().then(items => {
+      if (!active) return
+      setBooks(items)
+      setError(takeMigrationWarning() ?? '')
+    })
       .catch(e => { if (active) { setBooks([]); setError(`书架读取失败：${message(e)}`) } })
     return () => { active = false }
   }, [])
@@ -115,7 +119,10 @@ export default function EbookReader() {
   }, [books])
 
   async function refresh() {
-    try { setBooks(await listBooks()) } catch (e) { setError(`书架读取失败：${message(e)}`) }
+    try {
+      setBooks(await listBooks())
+      setError(takeMigrationWarning() ?? '')
+    } catch (e) { setError(`书架读取失败：${message(e)}`) }
   }
 
   async function upload(files: FileList | null) {
