@@ -8,9 +8,12 @@
 #   image_library.*     原图 LONGBLOB    —— 是媒体，不备（体积占九成，且原图在用户手里）
 #   image_version.*     生成版本 LONGBLOB —— 派生数据，不备
 #   transfer_file.*     中转站元数据      —— 文件本身有 24h TTL，不备
+#   ebook_library.*     EPUB LONGBLOB    —— 是媒体，不备（EPUB 是 zip，gzip 压不动，
+#                                           一本 8MB 会让 dump 直接涨 8MB；原书在用户手里）
 #
-# 三张被排除的表仍然导出 CREATE TABLE，恢复后结构齐全、内容为空，
+# 四张被排除的表仍然导出 CREATE TABLE，恢复后结构齐全、内容为空，
 # 用户重新上传即可，不会出现「表不存在」的报错。
+# 代价：ebook_library 里的阅读进度 / 书签 / 标注随书体一起不备份。
 #
 # 恢复方式：
 #   gunzip -c /root/toolbox-backups/toolbox-YYYYMMDD.sql.gz | mysql toolbox
@@ -81,11 +84,12 @@ trap 'rm -f "$TMP" "$CHECK"' EXIT
     --ignore-table="$DB_NAME.image_library" \
     --ignore-table="$DB_NAME.image_version" \
     --ignore-table="$DB_NAME.transfer_file" \
+    --ignore-table="$DB_NAME.ebook_library" \
     "$DB_NAME"
 
   echo ""
-  echo "-- 以下三张表只备份结构：媒体二进制不进入备份（见脚本头部说明）"
-  "${DUMP[@]}" --no-data "$DB_NAME" image_library image_version transfer_file
+  echo "-- 以下四张表只备份结构：媒体二进制不进入备份（见脚本头部说明）"
+  "${DUMP[@]}" --no-data "$DB_NAME" image_library image_version transfer_file ebook_library
   echo "-- media tables are structure-only"
 } > "$TMP"
 
@@ -119,6 +123,13 @@ fi
 # 出行清单也是纯数据，必须确认表结构在备份里
 if ! grep -q 'CREATE TABLE `checklist`' "$CHECK"; then
   echo "$(date '+%F %T') backup FAILED: 包里没有 checklist 表结构" >&2
+  rm -f "$OUT"
+  exit 1
+fi
+
+# 电子书表按媒体处理（只备结构），但仍要确认结构在里面，否则恢复后表都不存在
+if ! grep -q 'CREATE TABLE `ebook_library`' "$CHECK"; then
+  echo "$(date '+%F %T') backup FAILED: 包里没有 ebook_library 表结构" >&2
   rm -f "$OUT"
   exit 1
 fi
