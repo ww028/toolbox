@@ -1,8 +1,8 @@
 import { BASE, parseError } from '@/lib/api/client'
-import { inspectEbook, readEpubLanguage } from './epub-meta'
+import { readEpubLanguage } from './epub-meta'
 import { clearLocalBookArtifacts } from './cache-cleanup'
 import { localBookLibrary } from './library-local'
-import type { Annotation, Book, BookLibrary, Bookmark, BookPatch } from './types'
+import type { Annotation, Book, Bookmark, BookPatch, ServerBookLibrary } from './types'
 
 interface ServerBook {
   id: number
@@ -36,6 +36,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 function toBook(item: ServerBook): Book {
   return {
     id: item.id,
+    source: 'server',
     filename: item.filename,
     title: item.title,
     author: item.author,
@@ -136,49 +137,7 @@ function progressPatch(book: Book): BookPatch {
   }
 }
 
-/**
- * 旧版本把书存在浏览器里。服务器版首次读取书架时逐本上传，
- * 成功后删掉本地副本；失败的书留在本地，下次加载重试。
- */
-let migrated: Promise<void> | undefined
-let migrationFailures = 0
-
-function migrateLocalBooks(): Promise<void> {
-  if (!migrated) migrated = runMigration()
-  return migrated
-}
-
-async function runMigration() {
-  migrationFailures = 0
-  let locals: Book[]
-  try {
-    locals = await localBookLibrary.listBooks()
-  } catch {
-    return
-  }
-  for (const local of locals) {
-    try {
-      const buffer = await localBookLibrary.bookFile(local.id)
-      const file = new File([buffer], local.filename, { type: 'application/epub+zip' })
-      const { book, created } = await upload(file, local)
-      // 同名内容已在服务端时上传会去重，这里再把本地进度/书签补到已有记录上
-      if (!created) await patchBook(book.id, progressPatch(local))
-      await localBookLibrary.removeBook(local.id)
-    } catch (error) {
-      migrationFailures += 1
-      console.warn('[ebook] 本地书籍迁移失败，下次加载重试', local.title, error)
-    }
-  }
-}
-
-/** 服务器版书架读取后调用：告诉用户旧本地书是否有迁移失败，避免书“看起来消失了” */
-export function ebookMigrationWarning(): string | null {
-  if (!migrationFailures) return null
-  return `有 ${migrationFailures} 本本地书籍未能迁移到服务器，已保留在浏览器本地，刷新页面可重试。`
-}
-
 async function listBooks(): Promise<Book[]> {
-  await migrateLocalBooks()
   const items: ServerBook[] = []
   for (let page = 1; ; page += 1) {
     const data = await request<{ items: ServerBook[]; total: number; pageSize: number }>(
@@ -190,16 +149,17 @@ async function listBooks(): Promise<Book[]> {
   return items.map(toBook)
 }
 
-async function addBook(file: File): Promise<Book> {
-  const buffer = await file.arrayBuffer()
-  const meta = await inspectEbook(buffer, file.name)
-  const normalized = new File([buffer], file.name, { type: 'application/epub+zip' })
-  const { book } = await upload(normalized, {
-    title: meta.title,
-    author: meta.author,
-    language: meta.language || undefined,
-    cover: meta.cover,
-  })
+/** 把本地书连同最新阅读状态上传到账号；成功后删除本地副本 */
+async function uploadBook(local: Book): Promise<Book> {
+  if (local.source !== 'local') throw new Error('这本书已经在服务器上')
+  // 以 IndexedDB 里的最新记录为准，避免把书架上的旧进度传上去
+  const current = (await localBookLibrary.getBook(local.id)) ?? local
+  const buffer = await localBookLibrary.bookFile(current.id)
+  const file = new File([buffer], current.filename, { type: 'application/epub+zip' })
+  const { book, created } = await upload(file, current)
+  // 同一文件已在服务端时上传会去重，这里再把本地进度/书签补到已有记录上
+  if (!created) await patchBook(book.id, progressPatch(current))
+  await localBookLibrary.removeBook(current.id)
   return book
 }
 
@@ -224,9 +184,9 @@ async function removeBook(id: number) {
   await clearLocalBookArtifacts(id)
 }
 
-export const serverBookLibrary: BookLibrary = {
+export const serverBookLibrary: ServerBookLibrary = {
   listBooks,
-  addBook,
+  uploadBook,
   bookFile,
   detectBookLanguage,
   updateBook,

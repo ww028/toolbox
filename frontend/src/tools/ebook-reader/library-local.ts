@@ -1,9 +1,13 @@
 import { request, transaction } from '@/lib/repo/idb'
 import { inspectEbook, readEpubLanguage } from './epub-meta'
 import { clearLocalBookArtifacts } from './cache-cleanup'
-import type { Book, BookLibrary } from './types'
+import type { Book, BookPatch, LocalBookLibrary } from './types'
 
 const DB_NAME = 'toolbox-ebooks'
+
+/** IndexedDB 里不存来源字段，读出时统一标记为 local */
+type LocalBookRecord = Omit<Book, 'source' | 'coverUrl'>
+
 let db: Promise<IDBDatabase> | undefined
 
 function openDB() {
@@ -25,16 +29,24 @@ function openDB() {
   return db
 }
 
+const asBook = (record: LocalBookRecord): Book => ({ ...record, source: 'local' })
+
 async function listBooks(): Promise<Book[]> {
   const all = await transaction(await openDB(), ['books'], 'readonly', async tx =>
-    request<Book[]>(tx.objectStore('books').getAll()))
-  return all.sort((a, b) => b.id - a.id)
+    request<LocalBookRecord[]>(tx.objectStore('books').getAll()))
+  return all.sort((a, b) => b.id - a.id).map(asBook)
+}
+
+async function getBook(id: number): Promise<Book | undefined> {
+  const record = await transaction(await openDB(), ['books'], 'readonly', async tx =>
+    request<LocalBookRecord | undefined>(tx.objectStore('books').get(id)))
+  return record ? asBook(record) : undefined
 }
 
 async function addBook(file: File): Promise<Book> {
   const buffer = await file.arrayBuffer()
   const meta = await inspectEbook(buffer, file.name)
-  const data: Omit<Book, 'id'> = {
+  const data: Omit<LocalBookRecord, 'id'> = {
     filename: file.name,
     title: meta.title,
     author: meta.author,
@@ -46,7 +58,7 @@ async function addBook(file: File): Promise<Book> {
   return transaction(await openDB(), ['books', 'files'], 'readwrite', async tx => {
     const id = Number(await request(tx.objectStore('books').add(data)))
     await request(tx.objectStore('files').add(buffer, id))
-    return { ...data, id }
+    return asBook({ ...data, id })
   })
 }
 
@@ -61,10 +73,10 @@ async function detectBookLanguage(id: number): Promise<string> {
   return readEpubLanguage(await bookFile(id))
 }
 
-async function updateBook(id: number, patch: Partial<Omit<Book, 'id'>>) {
+async function updateBook(id: number, patch: BookPatch) {
   await transaction(await openDB(), ['books'], 'readwrite', async tx => {
     const store = tx.objectStore('books')
-    const current = await request<Book | undefined>(store.get(id))
+    const current = await request<LocalBookRecord | undefined>(store.get(id))
     if (!current) return
     await request(store.put({ ...current, ...patch }))
   })
@@ -79,9 +91,10 @@ async function removeBook(id: number) {
   await clearLocalBookArtifacts(id)
 }
 
-export const localBookLibrary: BookLibrary = {
+export const localBookLibrary: LocalBookLibrary = {
   listBooks,
   addBook,
+  getBook,
   bookFile,
   detectBookLanguage,
   updateBook,

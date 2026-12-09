@@ -370,7 +370,7 @@ export default function Reader({ book, onBack, onMeta }: {
     fallbackTocRun.current += 1
     setTocProgress(null)
     ;(async () => {
-      const buffer = await bookFile(book.id)
+      const buffer = await bookFile(book)
       if (!active) return
       instance = ePub(buffer)
       epubRef.current = instance
@@ -399,7 +399,7 @@ export default function Reader({ book, onBack, onMeta }: {
       if (language && language !== book.language) patch.language = language
       if (Object.keys(patch).length) {
         onMeta(patch)
-        void updateBook(book.id, patch)
+        void updateBook(book, patch)
       }
       // 旧书没有 dc:language：读到元数据后补一次推断；用户手动选过模式就不再覆盖
       if (!profilePickedRef.current && language) setAiProfile(inferAiProfile(language))
@@ -559,7 +559,7 @@ export default function Reader({ book, onBack, onMeta }: {
           : { page: 0, total: 0 })
         setChapterPage({ page: displayed?.page ?? 0, total: displayed?.total ?? 0 })
         setCurrentHref(location.start.href || '')
-        void updateBook(book.id, { cfi: location.start.cfi, percentage: pct, lastReadAt: Date.now() })
+        void updateBook(book, { cfi: location.start.cfi, percentage: pct, lastReadAt: Date.now() })
         aiRef.current.onLocation(location)
       })
       view.on('rendered', () => paintAnnotations(view, annotationsRef.current, themeRef.current))
@@ -579,7 +579,7 @@ export default function Reader({ book, onBack, onMeta }: {
       paintAnnotations(view, annotationsRef.current, themeRef.current)
       setReady(true)
       setLoading(false)
-      void updateBook(book.id, { lastReadAt: Date.now() })
+      void updateBook(book, { lastReadAt: Date.now() })
 
       // 全书页码按 locations 计算；首次在后台生成并缓存，不阻塞阅读
       if (!locationsReady.current) {
@@ -599,7 +599,7 @@ export default function Reader({ book, onBack, onMeta }: {
             if (last.current) last.current = { ...last.current, percentage: pct }
             setPercentage(pct)
             setBookPage({ page: loc + 1, total: instance.locations.total + 1 })
-            void updateBook(book.id, { percentage: pct })
+            void updateBook(book, { percentage: pct })
           }).catch(() => { /* 生成失败时保留章节进度 */ })
         }, 1000)
       }
@@ -793,13 +793,13 @@ export default function Reader({ book, onBack, onMeta }: {
     if (bookmarks.some(item => item.cfi === loc.cfi)) return
     const next = [...bookmarks, { id: `${Date.now()}`, cfi: loc.cfi, percentage: loc.percentage, createdAt: Date.now() }]
     setBookmarks(next)
-    void updateBook(book.id, { bookmarks: next })
+    void updateBook(book, { bookmarks: next })
   }
 
   function removeBookmark(id: string) {
     const next = bookmarks.filter(item => item.id !== id)
     setBookmarks(next)
-    void updateBook(book.id, { bookmarks: next })
+    void updateBook(book, { bookmarks: next })
   }
 
   function exportNotes() {
@@ -833,7 +833,7 @@ export default function Reader({ book, onBack, onMeta }: {
 
   function saveAnnotations(next: Annotation[]) {
     setAnnotations(next)
-    void updateBook(book.id, { annotations: next })
+    void updateBook(book, { annotations: next })
   }
 
   function clearIframeSelection() {
@@ -912,7 +912,7 @@ export default function Reader({ book, onBack, onMeta }: {
   }
 
   async function back() {
-    if (last.current) await updateBook(book.id, { ...last.current, lastReadAt: Date.now() })
+    if (last.current) await updateBook(book, { ...last.current, lastReadAt: Date.now() })
     onBack()
   }
 
@@ -931,7 +931,7 @@ export default function Reader({ book, onBack, onMeta }: {
     profilePickedRef.current = true
     setAiProfile(next)
     onMeta({ aiProfile: next })
-    void updateBook(book.id, { aiProfile: next })
+    void updateBook(book, { aiProfile: next })
   }
 
   function acceptConsent() {
