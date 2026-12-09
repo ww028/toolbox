@@ -17,9 +17,11 @@ type Usage struct {
 	DocumentBytes int64 `json:"documentBytes"`
 	ImageBytes    int64 `json:"imageBytes"`
 	VersionBytes  int64 `json:"versionBytes"`
+	EbookBytes    int64 `json:"ebookBytes"`
 	DocumentCount int   `json:"documentCount"`
 	ImageCount    int   `json:"imageCount"`
 	VersionCount  int   `json:"versionCount"`
+	EbookCount    int   `json:"ebookCount"`
 }
 
 // Account 是管理后台的账号视图。
@@ -34,7 +36,7 @@ type Account struct {
 
 // QuotaStore 负责存储用量的统计与配额的读写。
 //
-// 用量不做账本累加：上传路径有多处（文档 / 原图 / 版本），
+// 用量不做账本累加：上传路径有多处（文档 / 原图 / 版本 / 电子书），
 // 任何一处漏记都会永久漂移，而实时 SUM 只扫索引与 bytes 列，成本可忽略。
 type QuotaStore interface {
 	UsageOf(ctx context.Context, uid string, defaultQuota int64) (Usage, error)
@@ -54,17 +56,20 @@ SELECT
   COALESCE((SELECT SUM(v.bytes) FROM image_version v
               JOIN image_library i ON i.id = v.image_id WHERE i.owner = ?), 0),
   COALESCE((SELECT COUNT(1) FROM image_version v
-              JOIN image_library i ON i.id = v.image_id WHERE i.owner = ?), 0)`
+              JOIN image_library i ON i.id = v.image_id WHERE i.owner = ?), 0),
+  COALESCE((SELECT SUM(bytes) FROM ebook_library WHERE owner = ?), 0),
+  COALESCE((SELECT COUNT(1)  FROM ebook_library WHERE owner = ?), 0)`
 
 func (m *MySQL) UsageOf(ctx context.Context, uid string, defaultQuota int64) (Usage, error) {
 	if defaultQuota <= 0 {
 		defaultQuota = DefaultQuotaBytes
 	}
 	var u Usage
-	err := m.db.QueryRowContext(ctx, usageQuery, uid, uid, uid, uid, uid, uid).Scan(
+	err := m.db.QueryRowContext(ctx, usageQuery, uid, uid, uid, uid, uid, uid, uid, uid).Scan(
 		&u.DocumentBytes, &u.DocumentCount,
 		&u.ImageBytes, &u.ImageCount,
 		&u.VersionBytes, &u.VersionCount,
+		&u.EbookBytes, &u.EbookCount,
 	)
 	if err != nil {
 		return u, err
@@ -85,9 +90,9 @@ func (m *MySQL) UsageOf(ctx context.Context, uid string, defaultQuota int64) (Us
 	return u, nil
 }
 
-// UseBytes 把三段字节合起来；单独拆出来方便测试与调用方复用。
+// UseBytes 把四段字节合起来；单独拆出来方便测试与调用方复用。
 func (u *Usage) UseBytes() {
-	u.UsedBytes = u.DocumentBytes + u.ImageBytes + u.VersionBytes
+	u.UsedBytes = u.DocumentBytes + u.ImageBytes + u.VersionBytes + u.EbookBytes
 }
 
 func (m *MySQL) SetQuota(ctx context.Context, uid string, quotaBytes int64) error {
@@ -137,7 +142,9 @@ SELECT a.uid, a.email, a.role, a.created_at, a.last_login_at,
        COALESCE((SELECT SUM(v.bytes) FROM image_version v
                    JOIN image_library i ON i.id = v.image_id WHERE i.owner = a.uid), 0),
        COALESCE((SELECT COUNT(1) FROM image_version v
-                   JOIN image_library i ON i.id = v.image_id WHERE i.owner = a.uid), 0)
+                   JOIN image_library i ON i.id = v.image_id WHERE i.owner = a.uid), 0),
+       COALESCE((SELECT SUM(bytes) FROM ebook_library WHERE owner = a.uid), 0),
+       COALESCE((SELECT COUNT(1)  FROM ebook_library WHERE owner = a.uid), 0)
 FROM account a
 LEFT JOIN account_quota q ON q.uid = a.uid
 WHERE (? = '' OR a.email LIKE ?)
@@ -156,6 +163,7 @@ LIMIT ? OFFSET ?`, q, like, limit, offset)
 			&a.DocumentBytes, &a.DocumentCount,
 			&a.ImageBytes, &a.ImageCount,
 			&a.VersionBytes, &a.VersionCount,
+			&a.EbookBytes, &a.EbookCount,
 		); err != nil {
 			return nil, 0, err
 		}

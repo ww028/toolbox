@@ -67,7 +67,7 @@ func main() {
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              getenv("LISTEN", "0.0.0.0") + ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, aiCfg, st, transferDir, transferMaxBytes, st, defaultQuotaBytes, st, st, st),
+		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, st, aiCfg, st, transferDir, transferMaxBytes, st, defaultQuotaBytes, st, st, st),
 		ReadHeaderTimeout: 5 * time.Second,
 		// 中转站默认允许 200 MB，慢速网络下 60 秒读不完请求体
 		ReadTimeout:  10 * time.Minute,

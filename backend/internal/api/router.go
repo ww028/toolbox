@@ -27,6 +27,7 @@ const (
 
 type Server struct {
 	images       store.ImageStore
+	ebooks       store.EbookStore
 	svc          *service.Service
 	auth         *auth.Service
 	ai           *AIConfig
@@ -44,7 +45,7 @@ type Server struct {
 	minFreeDisk int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, ebooks store.EbookStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
 	}
@@ -56,6 +57,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	}
 	s := &Server{
 		images:       images,
+		ebooks:       ebooks,
 		svc:          svc,
 		auth:         authSvc,
 		ai:           aiCfg,
@@ -87,6 +89,13 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("POST /api/v1/images/{id}/versions", s.requireAuth(s.addImageVersion))
 	mux.HandleFunc("GET /api/v1/images/{id}/versions/{version}/raw", s.requireAuth(s.imageVersionContent))
 	mux.HandleFunc("DELETE /api/v1/images/{id}/versions/{version}", s.requireAuth(s.deleteImageVersion))
+	// 电子书书架：EPUB、封面与阅读状态都按 owner 存服务端
+	mux.HandleFunc("GET /api/v1/ebooks", s.requireAuth(s.listEbooks))
+	mux.HandleFunc("POST /api/v1/ebooks", s.requireAuth(s.addEbook))
+	mux.HandleFunc("GET /api/v1/ebooks/{id}/raw", s.requireAuth(s.ebookRaw))
+	mux.HandleFunc("GET /api/v1/ebooks/{id}/cover", s.requireAuth(s.ebookCover))
+	mux.HandleFunc("PATCH /api/v1/ebooks/{id}", s.requireAuth(s.updateEbook))
+	mux.HandleFunc("DELETE /api/v1/ebooks/{id}", s.requireAuth(s.deleteEbook))
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /api/v1/image-tools/face-preview", s.requireAuth(s.facePreview))
 	mux.HandleFunc("POST /api/v1/image-tools/face-preview", s.requireAuth(s.facePreview))
