@@ -695,6 +695,101 @@
   padding-top: var(--space-2);
 }
 
+.pl-ai-dialog {
+  width: min(680px, calc(100vw - 32px));
+}
+
+.pl-ai-dialog .dialog__actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: var(--space-4);
+  padding: var(--space-3) 0 0;
+  background: var(--color-bg-elevated);
+  box-shadow: 0 -8px 16px rgb(0 0 0 / 6%);
+}
+
+.pl-ai-textarea {
+  height: auto;
+  min-height: 160px;
+  padding: 10px 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.pl-ai-notice {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.pl-ai-preview {
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.pl-ai-summary {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.pl-ai-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.pl-ai-group {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+}
+
+.pl-ai-group__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.pl-ai-group__head strong {
+  font-size: var(--text-sm);
+}
+
+.pl-ai-group__head span {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+
+.pl-ai-group ul {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+
+.pl-ai-group li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 3px 0;
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+
+.pl-ai-group li span:last-child {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-xs);
+}
+
 @media (max-width: 860px) {
   .pl-page__header {
     align-items: stretch;
@@ -741,5 +836,17 @@
     bottom: 0;
     padding: var(--space-3) 0 calc(var(--space-3) + env(safe-area-inset-bottom));
     background: var(--color-bg);
+  }
+
+  .pl-ai-dialog {
+    width: calc(100vw - 24px);
+  }
+
+  .pl-ai-groups {
+    grid-template-columns: 1fr;
+  }
+
+  .pl-ai-dialog .dialog__actions {
+    flex-wrap: wrap;
   }
 }

@@ -5,6 +5,7 @@ import { downloadBlob } from '@/lib/download'
 import ChecklistCard from './components/ChecklistCard'
 import ChecklistDialog from './components/ChecklistDialog'
 import ConfirmDialog from './components/ConfirmDialog'
+import AiOrganizeDialog from './components/AiOrganizeDialog'
 import { checklistCapabilities, checklistRepository } from './repository'
 import type { Checklist } from './types'
 import './style.css'
@@ -15,6 +16,7 @@ export default function PackingListPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
   const [importFile, setImportFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -95,6 +97,9 @@ export default function PackingListPage() {
               />
             </>
           )}
+          <button type="button" className="ghost-button" onClick={() => setAiOpen(true)}>
+            AI 整理
+          </button>
           <button type="button" className="primary-button" onClick={() => openCreate()}>
             新建清单
           </button>
@@ -116,7 +121,7 @@ export default function PackingListPage() {
       {items !== null && items.length === 0 && (
         <div className="pl-empty-panel">
           <h2>还没有出行清单</h2>
-          <p>点击右上角「新建清单」，可以选择场景模板或从空白清单开始。</p>
+          <p>点击右上角「新建清单」，可以选择场景模板或从空白清单开始；也可以使用「AI 整理」粘贴文本自动生成。</p>
         </div>
       )}
 
@@ -131,6 +136,15 @@ export default function PackingListPage() {
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {
           setCreateOpen(false)
+          navigate(`/tools/packing-list/${created.id}`, { state: { startInEdit: true } })
+        }}
+      />
+
+      <AiOrganizeDialog
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        onCreated={(created) => {
+          setAiOpen(false)
           navigate(`/tools/packing-list/${created.id}`, { state: { startInEdit: true } })
         }}
       />

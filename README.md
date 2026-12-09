@@ -238,6 +238,17 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 | `OFFICE_WORKER_URL` | 空 | Office 转换 Worker 地址，如 `http://127.0.0.1:18771`；为空时转换接口返回 503 |
 | `CONVERT_MAX_MB` | `50` | Office 转换单文件大小上限 |
 
+AI（可选，出行清单的「AI 整理」与电子书 AI 共用）：
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `SILICONFLOW_API_KEY` | 空 | 服务端 AI Key；不配置时服务器版 AI 入口提示未启用 |
+| `SILICONFLOW_BASE_URL` | `https://api.siliconflow.cn/v1` | OpenAI 兼容地址 |
+| `SILICONFLOW_MODEL` | `Qwen/Qwen2.5-7B-Instruct` | 默认模型 |
+| `SILICONFLOW_MODEL_TRANSLATE` | 空 | 电子书翻译模型，空时沿用默认模型 |
+| `SILICONFLOW_MODEL_CHECKLIST` | 空 | 出行清单 AI 整理模型，空时沿用默认模型 |
+| `AI_TIMEOUT_SECONDS` | `120` | 单次上游请求超时 |
+
 登录相关（服务器版必填前两项，否则文件接口会返回 503）：
 
 | 变量 | 默认值 | 说明 |
@@ -332,8 +343,9 @@ Word / PPT 只能转 `pdf`，PDF 只能转 `docx`；扫描件、加密文件与�
 | POST | `/checklists/{id}/complete` | 完成检查，服务端生成历史快照并清空勾选 |
 | GET | `/checklists/{id}/runs` | 历史记录列表 |
 | DELETE | `/checklists/{id}/runs/{runId}` | 删除单条历史 |
+| POST | `/ai/checklist` | 登录；AI 整理粘贴文本，返回模型输出的 JSON 文本 |
 
-纯前端版的清单与历史存 IndexedDB，可在清单库导出 / 导入单个 JSON 备份。
+纯前端版的清单与历史存 IndexedDB，可在清单库导出 / 导入单个 JSON 备份。AI 整理在纯前端版由用户本机配置 SiliconFlow Key，直接请求 SiliconFlow；服务器版走 `/ai/checklist`，Key 只存服务端。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 
@@ -361,6 +373,8 @@ toolbox/
 - 技术方案：`docs/architecture/markdown-reader.md`
 - 双形态与仓储层：`docs/architecture/dual-mode.md`
 - 出行清单：`docs/architecture/packing-list.md`
+- 出行清单 AI 整理：`docs/architecture/packing-list-ai.md`
+- AI 设置中心：`docs/architecture/ai-settings.md`
 
 ## License
 
