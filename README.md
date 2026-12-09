@@ -346,8 +346,10 @@ Word / PPT 只能转 `pdf`，PDF 只能转 `docx`；扫描件、加密文件与�
 | DELETE | `/checklists/{id}/runs/{runId}` | 删除单条历史 |
 | POST | `/ai/checklist` | 登录；AI 整理粘贴文本，返回模型输出的 JSON 文本 |
 | PUT / DELETE | `/ai/key` | 登录；保存 / 清除个人 AI Key，只存密文、不回显 |
+| POST / DELETE | `/checklists/{id}/share` | 登录；生成 / 撤销清单公开只读链接 |
+| GET | `/share/checklist/{token}` | 公开只读；返回清单定义，无需登录 |
 
-两版都可在清单库导出单个 JSON 备份（服务器版导出当前账号的清单与历史）；覆盖式导入仅纯前端版提供。AI 整理在纯前端版由用户本机配置 SiliconFlow Key，直接请求 SiliconFlow；服务器版走 `/ai/checklist`，默认使用服务端 Key，用户也可在「AI 设置」填写个人 Key（加密存服务端、只影响自己的请求）。
+两版都可在清单库导出单个 JSON 备份（服务器版导出当前账号的清单与历史）；覆盖式导入仅纯前端版提供。AI 整理在纯前端版由用户本机配置 SiliconFlow Key，直接请求 SiliconFlow；服务器版走 `/ai/checklist`，默认使用服务端 Key，用户也可在「AI 设置」填写个人 Key（加密存服务端、只影响自己的请求）。服务器版还可为清单生成公开只读分享链接，对方无需登录即可查看清单定义并复制到自己的清单。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 

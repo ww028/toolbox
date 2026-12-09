@@ -88,6 +88,8 @@ type ChecklistStore interface {
 	CompleteChecklist(ctx context.Context, owner string, id int64) (*ChecklistRun, error)
 	ListChecklistRuns(ctx context.Context, owner string, checklistID int64) ([]ChecklistRun, error)
 	DeleteChecklistRun(ctx context.Context, owner string, checklistID, runID int64) error
+	SetChecklistShareToken(ctx context.Context, owner string, id int64, hash string) error
+	GetSharedChecklist(ctx context.Context, hash string) (*Checklist, error)
 }
 
 // ChecklistCounts 统计物品总数与已勾选数；未知 ID 不参与统计。

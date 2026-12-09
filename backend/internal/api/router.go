@@ -119,6 +119,8 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("POST /api/v1/checklists/{id}/complete", s.requireAuth(s.completeChecklist))
 	mux.HandleFunc("GET /api/v1/checklists/{id}/runs", s.requireAuth(s.listChecklistRuns))
 	mux.HandleFunc("DELETE /api/v1/checklists/{id}/runs/{runId}", s.requireAuth(s.deleteChecklistRun))
+	mux.HandleFunc("POST /api/v1/checklists/{id}/share", s.requireAuth(s.createChecklistShare))
+	mux.HandleFunc("DELETE /api/v1/checklists/{id}/share", s.requireAuth(s.revokeChecklistShare))
 
 	// 管理后台：账号列表与配额调整，仅 role=admin 可用
 	mux.HandleFunc("GET /api/v1/admin/accounts", s.requireAdmin(s.adminListAccounts))
@@ -139,6 +141,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 	mux.HandleFunc("DELETE /api/v1/files/{id}/share", s.requireAuth(s.revokeShare))
 	// 公开只读：链接本身是凭证，不走登录校验
 	mux.HandleFunc("GET /api/v1/share/{token}", s.getShared)
+	mux.HandleFunc("GET /api/v1/share/checklist/{token}", s.getSharedChecklist)
 
 	// Office 转换：登录后把文件交给本机 Worker，结果直接回传
 	mux.HandleFunc("POST /api/v1/convert", s.requireAuth(s.convertOffice))

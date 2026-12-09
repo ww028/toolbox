@@ -762,6 +762,99 @@ button {
   font-size: 14px;
 }
 
+/* 清单公开只读页 */
+.share-checklist {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-card);
+}
+
+.share-checklist__title {
+  margin: 0;
+  font-size: 24px;
+}
+
+.share-checklist__meta {
+  margin: 6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.share-checklist__group {
+  margin-top: var(--space-5);
+}
+
+.share-checklist__group h2 {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: 15px;
+}
+
+.share-checklist__group ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.share-checklist__group li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 9px 0;
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: 14px;
+}
+
+.share-checklist__group li:last-child {
+  border-bottom: 0;
+}
+
+.share-checklist__qty {
+  flex: none;
+  color: var(--color-text-muted);
+}
+
+.share-checklist__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.share-checklist__actions .primary-button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.share-checklist__hint {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.share-checklist__error {
+  margin: var(--space-3) 0 0;
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+@media (max-width: 640px) {
+  .share-main {
+    padding: 16px 12px 0;
+  }
+
+  .share-checklist {
+    padding: 20px 16px;
+  }
+}
+
 /* ---------- 移动端布局 ---------- */
 .app-topbar,
 .app-nav-backdrop {

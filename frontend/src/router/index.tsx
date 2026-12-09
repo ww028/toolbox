@@ -17,6 +17,14 @@ const routes = [
   { path: '/login', element: <LoginPage /> },
   {
     // 公开只读页：不登录也能看，链接即凭证
+    path: '/s/checklist/:token',
+    lazy: () =>
+      import('@/pages/ChecklistSharePage').then((module) => ({
+        Component: module.default,
+      })),
+  },
+  {
+    // 公开只读页：不登录也能看，链接即凭证
     path: '/s/:token',
     lazy: () =>
       import('@/pages/SharePage').then((module) => ({

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { AuthError, devLogin, requestLoginCode, verifyLoginCode } from '@/lib/api/auth'
 import { useAuth } from '@/lib/auth'
 import { isLocalMode } from '@/lib/repo'
@@ -9,6 +9,9 @@ const DEV_EMAIL = 'dev@toolbox.local'
 export default function LoginPage() {
   const { me, refresh } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const nextPath = searchParams.get('next') || ''
+  const target = nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/tools/markdown-reader'
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [stage, setStage] = useState<'email' | 'code'>('email')
@@ -16,11 +19,11 @@ export default function LoginPage() {
   const [error, setError] = useState('')
 
   if (isLocalMode) return <Navigate to="/" replace />
-  if (me?.authenticated) return <Navigate to="/tools/markdown-reader" replace />
+  if (me?.authenticated) return <Navigate to={target} replace />
 
   const afterLogin = async () => {
     await refresh()
-    navigate('/tools/markdown-reader', { replace: true })
+    navigate(target, { replace: true })
   }
 
   const handleRequest = async (event: FormEvent) => {

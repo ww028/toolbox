@@ -3,6 +3,7 @@ import { BASE, parseError } from './client'
 import type {
   Checklist,
   ChecklistDraft,
+  ChecklistGroup,
   ChecklistRepository,
   ChecklistRun,
 } from '@/tools/packing-list/types'
@@ -19,6 +20,33 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw await parseError(res)
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
+}
+
+export interface ChecklistShare {
+  token: string
+  path: string
+}
+
+export interface SharedChecklist {
+  name: string
+  groups: ChecklistGroup[]
+  itemCount: number
+}
+
+export async function createChecklistShare(id: number): Promise<ChecklistShare> {
+  return request<ChecklistShare>(`/checklists/${id}/share`, { method: 'POST' })
+}
+
+export async function revokeChecklistShare(id: number): Promise<void> {
+  await request<void>(`/checklists/${id}/share`, { method: 'DELETE' })
+}
+
+export async function getSharedChecklist(token: string): Promise<SharedChecklist> {
+  const res = await fetch(`${BASE}/share/checklist/${encodeURIComponent(token)}`, {
+    credentials: 'omit',
+  })
+  if (!res.ok) throw await parseError(res)
+  return (await res.json()) as SharedChecklist
 }
 
 export const httpChecklistRepository: ChecklistRepository = {

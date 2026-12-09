@@ -11,4 +11,5 @@ export const checklistRepository: ChecklistRepository = isLocalMode
 export const checklistCapabilities = {
   canExport: true,
   canImport: isLocalMode,
+  canShare: !isLocalMode,
 }

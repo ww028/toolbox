@@ -3,11 +3,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import CheckItemRow from './components/CheckItemRow'
 import ChecklistEditor from './components/ChecklistEditor'
+import ChecklistShareDialog from './components/ChecklistShareDialog'
 import CompleteDialog from './components/CompleteDialog'
 import ConfirmDialog from './components/ConfirmDialog'
 import HistoryPanel from './components/HistoryPanel'
 import ProgressHeader from './components/ProgressHeader'
-import { checklistRepository } from './repository'
+import { checklistCapabilities, checklistRepository } from './repository'
 import type { Checklist, ChecklistDraft, ChecklistRun } from './types'
 import { collectUnchecked, countPacked, formatDateTime } from './utils'
 import './style.css'
@@ -33,6 +34,7 @@ export default function ChecklistPage() {
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const [completeOpen, setCompleteOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [deleteRunTarget, setDeleteRunTarget] = useState<ChecklistRun | null>(null)
   const [runs, setRuns] = useState<ChecklistRun[] | null>(null)
@@ -251,6 +253,11 @@ export default function ChecklistPage() {
           </div>
           {mode !== 'edit' && tab === 'items' && (
             <div className="pl-detail__actions">
+              {checklistCapabilities.canShare && (
+                <button type="button" className="ghost-button" onClick={() => setShareOpen(true)}>
+                  分享
+                </button>
+              )}
               <button type="button" className="ghost-button" onClick={() => setConfirmAction('delete')}>
                 删除
               </button>
@@ -410,6 +417,14 @@ export default function ChecklistPage() {
             </div>
           )}
         </>
+      )}
+
+      {shareOpen && (
+        <ChecklistShareDialog
+          checklist={checklist}
+          onClose={() => setShareOpen(false)}
+          onNotice={setNotice}
+        />
       )}
 
       {completeOpen && (
