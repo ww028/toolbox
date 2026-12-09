@@ -7,9 +7,11 @@ export interface Usage {
   documentBytes: number
   imageBytes: number
   versionBytes: number
+  ebookBytes: number
   documentCount: number
   imageCount: number
   versionCount: number
+  ebookCount: number
 }
 
 export interface Me {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { isLocalMode } from '@/lib/repo'
 import { addBook, detectBookLanguage, listBooks, removeBook, updateBook, type Book } from './library'
 import EpubMaker from './components/EpubMaker'
 import Reader from './Reader'
@@ -25,11 +26,18 @@ function languageKind(book: Book): 'zh' | 'foreign' {
 function BookCard({ book, onOpen, onRemove }: { book: Book; onOpen: () => void; onRemove: () => void }) {
   const [cover, setCover] = useState('')
   useEffect(() => {
-    if (!book.cover) return
+    if (book.coverUrl) {
+      setCover(book.coverUrl)
+      return
+    }
+    if (!book.cover) {
+      setCover('')
+      return
+    }
     const url = URL.createObjectURL(book.cover)
     setCover(url)
     return () => URL.revokeObjectURL(url)
-  }, [book.id, book.cover])
+  }, [book.id, book.cover, book.coverUrl])
   const progress = Math.min(100, Math.max(0, (book.percentage ?? 0) * 100))
   const progressText = progress > 0 ? progress.toFixed(2) : ''
   return <div className="eb-card">
@@ -139,7 +147,7 @@ export default function EbookReader() {
     <header className="page-header">
       <div>
         <h1 className="page__title">电子书阅读器</h1>
-        <p className="page__subtitle">打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。书籍只保存在当前浏览器。</p>
+        <p className="page__subtitle">打开 EPUB 电子书，支持目录、翻页、字号和阅读进度。{isLocalMode ? '书籍只保存在当前浏览器。' : '书籍与阅读进度保存在当前登录账号。'}</p>
       </div>
       <div className="eb-head-actions">
         {books?.length ? <select className="eb-sort" value={sort} aria-label="书架排序" onChange={e => setSort(e.target.value as Sort)}>
@@ -168,7 +176,7 @@ export default function EbookReader() {
       </div> : <p className="eb-hint">没有{FILTERS.find(item => item.key === filter)?.label}书籍。</p>
       : <label className="eb-drop">
         <strong>{loading ? '正在解析 EPUB…' : '导入第一本电子书'}</strong>
-        <span>支持标准 EPUB 文件，也可以从 TXT / Markdown 制作 EPUB，书籍保存在当前浏览器</span>
+        <span>支持标准 EPUB 文件，也可以从 TXT / Markdown 制作 EPUB，{isLocalMode ? '书籍保存在当前浏览器' : '书籍保存在当前登录账号'}</span>
         <input type="file" accept=".epub,application/epub+zip" disabled={loading} aria-label="导入 EPUB"
           onChange={e => { void upload(e.target.files); e.target.value = '' }} />
       </label>}

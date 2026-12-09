@@ -202,7 +202,7 @@ export default function AdminPage() {
                 </span>
 
                 <span className="file-table__meta">
-                  文档 {account.documentCount} · 图片 {account.imageCount} · 版本 {account.versionCount}
+                  文档 {account.documentCount} · 图片 {account.imageCount} · 版本 {account.versionCount} · 电子书 {account.ebookCount ?? 0}
                 </span>
 
                 <span className="admin-quota">

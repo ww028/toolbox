@@ -99,7 +99,7 @@ export default function DefaultLayout() {
               {me.quota && (
                 <div
                   className="app-usage"
-                  title={`文档 ${formatBytes(me.quota.documentBytes)} · 图片 ${formatBytes(me.quota.imageBytes + me.quota.versionBytes)}`}
+                  title={`文档 ${formatBytes(me.quota.documentBytes)} · 图片 ${formatBytes(me.quota.imageBytes + me.quota.versionBytes)} · 电子书 ${formatBytes(me.quota.ebookBytes ?? 0)}`}
                 >
                   <span className="quota-bar quota-bar--slim" data-level={usageLevel(me.quota)}>
                     <span
