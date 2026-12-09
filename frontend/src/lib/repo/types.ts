@@ -61,8 +61,10 @@ export interface DocumentRepository {
 
 /** 两种形态的能力差异集中声明，界面按能力渲染，不用散落的模式判断 */
 export interface Capabilities {
-  /** 本地备份导入导出 */
-  canExportImport: boolean
+  /** 导出备份：服务器版导出当前账号数据，纯前端版导出浏览器数据 */
+  canExport: boolean
+  /** 覆盖式导入备份：仅纯前端版，避免覆盖账号数据 */
+  canImport: boolean
   /** 共享只读链接（需要服务端） */
   canShare: boolean
   /** 账号登录 */

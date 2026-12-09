@@ -14,8 +14,9 @@ export const isLocalMode = rawMode === 'local'
 export const repo: DocumentRepository = isLocalMode ? localRepository : httpRepository
 
 export const capabilities: Capabilities = {
-  // 本地版靠导出 / 导入兜底，服务器版靠数据库与账号
-  canExportImport: isLocalMode,
+  // 两版都支持导出；覆盖式导入只在纯前端版，避免覆盖账号数据
+  canExport: true,
+  canImport: isLocalMode,
   // 共享链接需要服务端公开读取入口，纯前端版没有服务端
   canShare: !isLocalMode,
   canLogin: !isLocalMode,

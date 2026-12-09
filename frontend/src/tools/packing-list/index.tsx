@@ -76,11 +76,13 @@ export default function PackingListPage() {
           </p>
         </div>
         <div className="pl-page__actions">
-          {checklistCapabilities.canExportImport && (
+          {checklistCapabilities.canExport && (
+            <button type="button" className="ghost-button" onClick={() => void handleExport()}>
+              导出 JSON
+            </button>
+          )}
+          {checklistCapabilities.canImport && (
             <>
-              <button type="button" className="ghost-button" onClick={() => void handleExport()}>
-                导出 JSON
-              </button>
               <button type="button" className="ghost-button" onClick={() => fileInput.current?.click()}>
                 导入 JSON
               </button>

@@ -35,7 +35,7 @@
 | 数据存放 | MySQL，多设备一致 | 浏览器 IndexedDB |
 | 登录 | 邮箱验证码 | 不需要 |
 | 共享只读链接 | 支持（Markdown 只读分享、文件中转） | 不支持 |
-| 备份 | 备份数据库 | 导出 / 导入 JSON |
+| 备份 | 导出 JSON / 备份数据库 | 导出 / 导入 JSON |
 | 产物 | Go 单文件 + `frontend/dist` | `frontend/dist-local` 纯静态 |
 
 ```bash
@@ -44,7 +44,7 @@ pnpm build:local      # 纯前端版：产物可直接扔到任意静态托管
 pnpm dev:local        # 本地调试纯前端版（hash 路由，不依赖后端）
 ```
 
-纯前端版的数据只存在当前浏览器的 IndexedDB 里，清理站点数据会丢，所以列表页提供「导出备份 / 导入备份」，用来迁移和兜底。
+纯前端版的数据只存在当前浏览器的 IndexedDB 里，清理站点数据会丢，所以列表页提供「导出备份 / 导入备份」，用来迁移和兜底。服务器版也可以导出当前账号的 JSON 备份，但不提供覆盖式导入。
 
 ## 技术栈
 
@@ -345,7 +345,7 @@ Word / PPT 只能转 `pdf`，PDF 只能转 `docx`；扫描件、加密文件与�
 | DELETE | `/checklists/{id}/runs/{runId}` | 删除单条历史 |
 | POST | `/ai/checklist` | 登录；AI 整理粘贴文本，返回模型输出的 JSON 文本 |
 
-纯前端版的清单与历史存 IndexedDB，可在清单库导出 / 导入单个 JSON 备份。AI 整理在纯前端版由用户本机配置 SiliconFlow Key，直接请求 SiliconFlow；服务器版走 `/ai/checklist`，Key 只存服务端。
+两版都可在清单库导出单个 JSON 备份（服务器版导出当前账号的清单与历史）；覆盖式导入仅纯前端版提供。AI 整理在纯前端版由用户本机配置 SiliconFlow Key，直接请求 SiliconFlow；服务器版走 `/ai/checklist`，Key 只存服务端。
 
 错误统一为 `{"error":{"code":"...","message":"..."}}`。
 

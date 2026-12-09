@@ -69,6 +69,19 @@ export const httpChecklistRepository: ChecklistRepository = {
     return body.items ?? []
   },
 
+  // 导出当前账号的全部清单与历史，格式与纯前端版备份一致
+  async exportAll() {
+    const body = await request<{ items: Checklist[] }>('/checklists')
+    const checklists = body.items ?? []
+    const runs: ChecklistRun[] = []
+    for (const checklist of checklists) {
+      const runBody = await request<{ items: ChecklistRun[] }>(`/checklists/${checklist.id}/runs`)
+      runs.push(...(runBody.items ?? []))
+    }
+    const payload = { version: 1, exportedAt: new Date().toISOString(), checklists, runs }
+    return new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  },
+
   removeRun(id, runId) {
     return request<void>(`/checklists/${id}/runs/${runId}`, { method: 'DELETE' })
   },

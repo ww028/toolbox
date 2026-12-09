@@ -37,9 +37,9 @@ exportAll?() / importAll?(file)                        // 仅本地版实现
 - **字段与服务器一致**：`id / title / filename / size / revision / createdAt / updatedAt / content / checksum`，勾选的乐观锁逻辑两端相同
 - **纯函数共享**：`lib/doc.ts` 提供 `extractTitle`、`contentChecksum`（对实际保存正文的 UTF-8 字节求 SHA-256）和 `isMarkdownFile`。
 - **去重**：上传、导入和编辑在写事务里使用 `checksum` 索引检查重复；编辑在同一事务内校验 `revision`。IndexedDB v2 首次打开会校正旧摘要；若旧库已存在同正文的多个文件，保留各自的 ID。升级时需关闭仍占用数据库的旧版标签页。
-- **备份**：`exportAll` 导出单个 JSON（含正文）；`importAll` 从正文重算摘要，不信任旧备份携带的 checksum。
+- **备份**：纯前端版用 `exportAll` / `importAll` 导出、导入单个 JSON（含正文）；服务器版可导出当前账号的 Markdown 正文 JSON，但不提供覆盖式导入。
 - **路由**：本地版用 hash 路由，静态托管无需重写规则；`file://` 打开时 IndexedDB 会被浏览器禁用，此时报「请用静态服务器打开」，不静默失败
-- **能力声明**：`capabilities = { canExportImport, canShare, canLogin, canSync }`，本地版隐藏共享/登录入口
+- **能力声明**：`capabilities = { canExport, canImport, canShare, canLogin, canSync }`，两版都可导出；覆盖式导入仅纯前端版；共享/登录仅服务器版
 
 ## 4. 服务器版（阶段 2 起）
 

@@ -149,25 +149,31 @@ export default function MarkdownReaderPage() {
 
       <UploadZone onFiles={handleUpload} busy={uploading} />
 
-      {capabilities.canExportImport && (
+      {capabilities.canExport && (
         <div className="backup-bar">
-          <span className="backup-bar__hint">数据只存在当前浏览器，清理缓存会丢失，建议定期导出备份。</span>
+          <span className="backup-bar__hint">
+            {capabilities.canImport
+              ? '数据只存在当前浏览器，清理缓存会丢失，建议定期导出备份。'
+              : '导出当前账号的全部 Markdown 文档（含正文）。'}
+          </span>
           <button type="button" className="link-button" onClick={() => void handleExport()}>
             导出备份
           </button>
-          <label className="link-button backup-bar__import">
-            导入备份
-            <input
-              type="file"
-              accept="application/json,.json"
-              hidden
-              onChange={(event) => {
-                const file = event.target.files?.[0]
-                if (file) void handleImport(file)
-                event.target.value = ''
-              }}
-            />
-          </label>
+          {capabilities.canImport && (
+            <label className="link-button backup-bar__import">
+              导入备份
+              <input
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (file) void handleImport(file)
+                  event.target.value = ''
+                }}
+              />
+            </label>
+          )}
         </div>
       )}
 

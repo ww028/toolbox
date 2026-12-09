@@ -9,5 +9,6 @@ export const checklistRepository: ChecklistRepository = isLocalMode
   : httpChecklistRepository
 
 export const checklistCapabilities = {
-  canExportImport: isLocalMode,
+  canExport: true,
+  canImport: isLocalMode,
 }
