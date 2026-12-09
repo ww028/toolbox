@@ -200,6 +200,8 @@ func (s *Server) ebookRaw(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/epub+zip")
 	w.Header().Set("Content-Disposition", contentDisposition(filename))
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	// 同一 id 的 EPUB 内容不会变，允许浏览器长期缓存，避免每次打开都重新下载
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	_, _ = w.Write(data)
 }
 
