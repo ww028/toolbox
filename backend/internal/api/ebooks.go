@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -70,7 +71,7 @@ func (s *Server) addEbook(w http.ResponseWriter, r *http.Request) {
 	if !s.diskGuard(w) {
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, s.maxUpload+ebookCoverMaxBytes+(1<<20))
+	r.Body = http.MaxBytesReader(w, r.Body, s.maxEbook+ebookCoverMaxBytes+(1<<20))
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -89,13 +90,14 @@ func (s *Server) addEbook(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = file.Close() }()
 
-	data, err := io.ReadAll(io.LimitReader(file, s.maxUpload+1))
+	data, err := io.ReadAll(io.LimitReader(file, s.maxEbook+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_argument", "读取 EPUB 失败")
 		return
 	}
-	if int64(len(data)) > s.maxUpload {
-		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", "EPUB 超过服务器上传大小限制")
+	if int64(len(data)) > s.maxEbook {
+		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large",
+			fmt.Sprintf("EPUB 不能超过 %d MB", s.maxEbook>>20))
 		return
 	}
 	if !strings.EqualFold(filepath.Ext(header.Filename), ".epub") || !isZip(data) {

@@ -22,6 +22,7 @@ import (
 const (
 	defaultPageSize        = 20
 	defaultMaxUploadBytes  = 10 << 20
+	defaultMaxEbookBytes   = 200 << 20
 	defaultMaxRequestBytes = 20 << 20
 )
 
@@ -39,15 +40,19 @@ type Server struct {
 	transferDir  string
 	transferMax  int64
 	maxUpload    int64
+	maxEbook     int64
 	maxBody      int64
 	defaultQuota int64
 	// 低于这个剩余空间就拒绝写入，保护同分区的其他站点
 	minFreeDisk int64
 }
 
-func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service, images store.ImageStore, ebooks store.EbookStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
+func NewRouter(svc *service.Service, maxUploadBytes, maxEbookBytes int64, authSvc *auth.Service, images store.ImageStore, ebooks store.EbookStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
 	if maxUploadBytes <= 0 {
 		maxUploadBytes = defaultMaxUploadBytes
+	}
+	if maxEbookBytes <= 0 {
+		maxEbookBytes = defaultMaxEbookBytes
 	}
 	if transferMax <= 0 {
 		transferMax = defaultTransferMaxBytes
@@ -69,6 +74,7 @@ func NewRouter(svc *service.Service, maxUploadBytes int64, authSvc *auth.Service
 		transferDir:  transferDir,
 		transferMax:  transferMax,
 		maxUpload:    maxUploadBytes,
+		maxEbook:     maxEbookBytes,
 		maxBody:      defaultMaxRequestBytes,
 		defaultQuota: defaultQuota,
 		minFreeDisk:  envMiB("MIN_FREE_DISK_MB", 2048),

@@ -215,7 +215,7 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 
 ## 常见问题
 
-- **上传报 413**：超过 `MAX_UPLOAD_MB`（文件中转站为 `TRANSFER_MAX_MB`，Office 转换为 `CONVERT_MAX_MB`），若走 Nginx 还要同步调大 `client_max_body_size`，几处一起改。
+- **上传报 413**：超过 `MAX_UPLOAD_MB`（电子书为 `EBOOK_MAX_MB`，文件中转站为 `TRANSFER_MAX_MB`，Office 转换为 `CONVERT_MAX_MB`），若走 Nginx 还要同步调大 `client_max_body_size`，几处一起改。
 - **页面能开但接口 404 / 请求失败**：后端端口（默认 `18080`）与 `vite.config.ts` 里的 proxy 不一致；默认没用 `8080` 是因为它常被别的服务占用。
 - **连不上 MySQL**：`localhost` 在部分系统会走 IPv6 导致 `connection refused`，把 DSN 里的主机写成 `127.0.0.1`。
 - **Nginx 返回 502**：后端没起来或端口不对，先 `curl http://127.0.0.1:18080/api/v1/files` 确认；systemd 跑的话看 `journalctl -u toolbox -f`。
@@ -231,6 +231,7 @@ python3 -m venv ~/.local/share/toolbox-office/venv
 | `LISTEN` | `0.0.0.0` | 监听地址；放在 nginx 后面时设成 `127.0.0.1`，别让端口直接暴露 |
 | `MYSQL_DSN` | `root:@tcp(127.0.0.1:3306)/toolbox?charset=utf8mb4&parseTime=true&loc=Local` | 连接串 |
 | `MAX_UPLOAD_MB` | `10` | Markdown / 图片等原图上传的单文件大小上限 |
+| `EBOOK_MAX_MB` | `200` | 单本 EPUB 上传上限；与普通文件分开配置，需同时满足账号存储配额 |
 | `TRANSFER_MAX_MB` | `200` | 文件中转站单文件大小上限 |
 | `TRANSFER_DIR` | `./data/transfers` | 中转站文件落盘目录，部署时建议指向独立数据盘 |
 | `DEFAULT_QUOTA_MB` | `200` | 每个账号的默认存储配额；后台可对单个账号覆盖 |

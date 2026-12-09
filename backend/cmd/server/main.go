@@ -41,6 +41,13 @@ func main() {
 		maxMB = v
 	}
 	maxUploadBytes := int64(maxMB) << 20
+
+	// 电子书单独控制上限，不受 Markdown / 图片的 10MB 限制
+	ebookMB := 200
+	if v, err := strconv.Atoi(os.Getenv("EBOOK_MAX_MB")); err == nil && v > 0 {
+		ebookMB = v
+	}
+	maxEbookBytes := int64(ebookMB) << 20
 	svc := service.New(st, maxUploadBytes)
 
 	transferMB := 200
@@ -67,7 +74,7 @@ func main() {
 	port := getenv("PORT", "18080")
 	srv := &http.Server{
 		Addr:              getenv("LISTEN", "0.0.0.0") + ":" + port,
-		Handler:           api.NewRouter(svc, maxUploadBytes, authSvc, st, st, aiCfg, st, transferDir, transferMaxBytes, st, defaultQuotaBytes, st, st, st),
+		Handler:           api.NewRouter(svc, maxUploadBytes, maxEbookBytes, authSvc, st, st, aiCfg, st, transferDir, transferMaxBytes, st, defaultQuotaBytes, st, st, st),
 		ReadHeaderTimeout: 5 * time.Second,
 		// 中转站默认允许 200 MB，慢速网络下 60 秒读不完请求体
 		ReadTimeout:  10 * time.Minute,
@@ -76,7 +83,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("backend listening on %s (max upload %dMB)", srv.Addr, maxMB)
+		log.Printf("backend listening on %s (max upload %dMB, max ebook %dMB)", srv.Addr, maxMB, ebookMB)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("监听失败: %v", err)
 		}
