@@ -43,7 +43,7 @@ function BookCard({ book, onOpen, onRemove }: { book: Book; onOpen: () => void; 
   return <div className="eb-card">
     <button type="button" className="eb-cover" aria-label={`打开 ${book.title}`} onClick={onOpen}>
       {cover
-        ? <img src={cover} alt={book.title} />
+        ? <img src={cover} alt={book.title} onError={() => setCover('')} />
         : <span className="eb-cover-fallback" aria-hidden="true">
           <span className="eb-cover-title">{book.title}</span>
           <span className="eb-cover-author">{book.author || '未知作者'}</span>
