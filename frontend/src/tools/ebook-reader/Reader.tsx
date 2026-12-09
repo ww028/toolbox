@@ -95,6 +95,24 @@ function saveLocations(book: Book, json: string) {
   try { localStorage.setItem(locationsKey(book), json) } catch { /* 配额不足时忽略 */ }
 }
 
+/** 没有 nav/NCX 的 EPUB：按章节标题生成的兜底目录，按书缓存 */
+const fallbackTocKey = (book: Book) => `toolbox-ebook-toc:v1:${book.id}:${book.size}:${book.addedAt}`
+
+function readFallbackToc(book: Book): TocItem[] | null {
+  try {
+    const raw = localStorage.getItem(fallbackTocKey(book))
+    if (!raw) return null
+    const items = JSON.parse(raw) as TocItem[]
+    if (!Array.isArray(items)) return null
+    const valid = items.filter(item => item && typeof item.label === 'string' && typeof item.href === 'string')
+    return valid.length ? valid : null
+  } catch { return null }
+}
+
+function saveFallbackToc(book: Book, items: TocItem[]) {
+  try { localStorage.setItem(fallbackTocKey(book), JSON.stringify(items)) } catch { /* 配额不足时忽略 */ }
+}
+
 const ANNO_COLORS: Record<AnnotationColor, { hex: string; name: string }> = {
   yellow: { hex: '#f2c94c', name: '黄色标记' },
   green: { hex: '#6fcf97', name: '绿色标记' },
@@ -183,6 +201,11 @@ export default function Reader({ book, onBack, onMeta }: {
   const lastLocation = useRef<any>(null)
   const initial = useRef<Prefs>(readPrefs()).current
   const [toc, setToc] = useState<TocItem[]>([])
+  /** 目录为空时按章节标题生成兜底目录的进度；null 表示未在生成 */
+  const [tocProgress, setTocProgress] = useState<{ done: number; total: number } | null>(null)
+  const fallbackTocSource = useRef<{ book: Book; instance: any } | null>(null)
+  const fallbackTocBusy = useRef(false)
+  const fallbackTocRun = useRef(0)
   const [panel, setPanel] = useState<Panel>(null)
   const [fontSize, setFontSize] = useState(initial.fontSize)
   const [lineHeight, setLineHeight] = useState(initial.lineHeight)
@@ -343,6 +366,11 @@ export default function Reader({ book, onBack, onMeta }: {
     setLoading(true)
     locationsReady.current = false
     setBookPage({ page: 0, total: 0 })
+    // 切书时中止上一轮目录生成，避免把结果写到新书
+    fallbackTocSource.current = null
+    fallbackTocBusy.current = false
+    fallbackTocRun.current += 1
+    setTocProgress(null)
     ;(async () => {
       const buffer = await bookFile(book.id)
       if (!active) return
@@ -361,7 +389,11 @@ export default function Reader({ book, onBack, onMeta }: {
           locationsReady.current = false
         }
       }
-      setToc(navigation?.toc ?? [])
+      // 有 nav/NCX 时用书里的目录；没有时读缓存，未缓存则等首次打开目录再按章节标题生成
+      const navToc: TocItem[] = navigation?.toc ?? []
+      const cachedToc = navToc.length ? null : readFallbackToc(book)
+      setToc(navToc.length ? navToc : cachedToc ?? [])
+      if (navToc.length === 0 && !cachedToc) fallbackTocSource.current = { book, instance }
       const patch: Partial<Book> = {}
       if (meta?.title && meta.title !== book.title) patch.title = meta.title
       if (meta?.creator && meta.creator !== book.author) patch.author = meta.creator
@@ -587,6 +619,47 @@ export default function Reader({ book, onBack, onMeta }: {
     // 切书或切换分页/滚动模式时重建；字号、行距、边距、主题由单独 effect 应用
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id, flow])
+
+  // 没有 nav/NCX 的 EPUB：首次打开目录时按各章 h1/title 生成一级目录，边读边显示并缓存
+  async function buildFallbackToc() {
+    const source = fallbackTocSource.current
+    if (!source || fallbackTocBusy.current) return
+    fallbackTocBusy.current = true
+    const run = ++fallbackTocRun.current
+    const { book: sourceBook, instance } = source
+    const sections: any[] = instance.spine?.spineItems ?? []
+    const items: TocItem[] = []
+    setTocProgress({ done: 0, total: sections.length })
+    for (let index = 0; index < sections.length; index += 1) {
+      if (run !== fallbackTocRun.current) return
+      const section = sections[index]
+      try {
+        await section.load(instance.load.bind(instance))
+        const doc: Document | undefined = section.document
+        const heading = doc?.querySelector('h1, h2, h3')
+        const label = (heading?.textContent || doc?.title || '').replace(/\s+/g, ' ').trim()
+        if (label) items.push({ label, href: section.href })
+      } catch { /* 单章读取失败不影响其它章节 */ }
+      // 读一章卸一章，两百多章的书也不会把整本 DOM 留在内存里
+      section.unload()
+      // 每 20 章刷新一次列表，不用等全部读完
+      if (items.length && items.length % 20 === 0) setToc(items.slice())
+      setTocProgress({ done: index + 1, total: sections.length })
+    }
+    if (run !== fallbackTocRun.current) return
+    setToc(items)
+    setTocProgress(null)
+    fallbackTocBusy.current = false
+    fallbackTocSource.current = null
+    if (items.length) saveFallbackToc(sourceBook, items)
+  }
+
+  useEffect(() => {
+    if (panel !== 'toc' || !ready) return
+    void buildFallbackToc()
+    // 是否生成由 fallbackTocSource/fallbackTocBusy 判断，不随其它状态重复触发
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel, ready])
 
   useEffect(() => {
     if (ready) rendition.current?.themes.fontSize(`${fontSize}%`)
@@ -933,7 +1006,10 @@ export default function Reader({ book, onBack, onMeta }: {
     <div className={`eb-body${aiMode ? ' is-ai' : ''}${aiMode && isNarrow ? ' is-narrow' : ''}`} ref={body}>
       {panel === 'toc' && <aside className="eb-toc">
         <div className="eb-toc-head"><strong>目录</strong><button type="button" className="link-button" onClick={() => setPanel(null)}>关闭</button></div>
-        {toc.length ? <Toc items={toc} current={currentHref} onPick={goto} /> : <p className="eb-muted">这本书没有目录。</p>}
+        {toc.length ? <Toc items={toc} current={currentHref} onPick={goto} />
+          : tocProgress
+            ? <p className="eb-muted">正在按章节标题生成目录… {tocProgress.done}/{tocProgress.total}</p>
+            : <p className="eb-muted">这本书没有目录。</p>}
       </aside>}
       {panel === 'bookmarks' && <aside className="eb-toc">
         <div className="eb-toc-head"><strong>书签</strong><span className="eb-toc-actions">

@@ -154,12 +154,12 @@ export async function removeBook(id: number) {
   })
   // 删书后清掉该书 AI 译文，重新导入不会串到旧结果
   await clearBookCache(id)
-  // 全书页码缓存按书 id 清理
+  // 全书页码缓存与按章节标题生成的兜底目录，按书 id 清理
   try {
-    const prefix = `toolbox-ebook-locations:v1:${id}:`
+    const prefixes = [`toolbox-ebook-locations:v1:${id}:`, `toolbox-ebook-toc:v1:${id}:`]
     for (let index = localStorage.length - 1; index >= 0; index -= 1) {
       const key = localStorage.key(index)
-      if (key?.startsWith(prefix)) localStorage.removeItem(key)
+      if (key && prefixes.some(prefix => key.startsWith(prefix))) localStorage.removeItem(key)
     }
   } catch { /* 隐私模式等场景忽略 */ }
 }
