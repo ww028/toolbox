@@ -268,6 +268,14 @@ AI（可选，出行清单的「AI 整理」与电子书 AI 共用）：
 | `AUTH_COOKIE_SECURE` | `0` | 走 HTTPS 时设为 `1` |
 | `AUTH_DEV_LOGIN` | `0` | `1` 时登录页出现「跳过验证码」入口，仅本地联调使用 |
 | `AUTH_DEV_CODE` | `0` | `1` 时把验证码写服务端日志 |
+| `AUTH_SSO_BASE_URL` | 空 | 统一登录站间接口地址，同机部署填 `http://127.0.0.1:8095` |
+| `AUTH_SSO_PUBLIC_URL` | 空 | 浏览器跳转的登录页，如 `https://auth.allenwei.top` |
+| `AUTH_SP_SECRET` | 空 | 与 auth 的 `SP_SECRET` 一致，换 ticket 时放在 `X-SP-Key` |
+| `AUTH_SP_HOST` | 空 | 本站 host，必须在 auth 的 `SP_ALLOWED_HOSTS` 里 |
+| `APP_BASE_URL` | 取请求 Host | 拼本站回调地址，如 `https://tool.allenwei.top` |
+
+统一登录的五个变量（`AUTH_SP_HOST` 以上四项 + 可选 `APP_BASE_URL`）全配才启用，缺一项就退回
+原来的验证码登录。SSO 回调里同样会判 `AUTH_ALLOWED_EMAILS` 与后台名单，不会绕过白名单。
 
 前端构建期可选 `VITE_API_BASE`，默认 `/api/v1`（同域部署无需设置）。
 
