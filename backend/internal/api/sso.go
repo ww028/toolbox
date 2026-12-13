@@ -104,6 +104,13 @@ func (s *Server) authSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 本站名单要在这里再判一次：SSO 不走发码接口，少了这一步，auth 里任何
+	// 验证过的邮箱都能登录本站，env 与后台维护的白名单都会被绕过。
+	if s.auth == nil || !s.auth.IsAllowed(email) {
+		writeError(w, http.StatusForbidden, "email_not_allowed", "该邮箱不在允许名单内")
+		return
+	}
+
 	uid := s.auth.UID(email)
 	if s.svc != nil {
 		if _, _, err := s.svc.EnsureAccount(r.Context(), uid, email); err != nil {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +61,48 @@ func TestSSOCallbackRejectsMissingState(t *testing.T) {
 	s.authSSOCallback(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+// 白名单之外的邮箱即使拿到合法 ticket，也不能签本站会话。
+func TestSSOCallbackRejectsEmailOutsideAllowlist(t *testing.T) {
+	t.Setenv("AUTH_SECRET", "test-secret")
+	t.Setenv("AUTH_UID_SALT", "test-salt")
+	t.Setenv("AUTH_ALLOWED_EMAILS", "ok@example.com")
+	svc, err := auth.NewFromEnv()
+	if err != nil || svc == nil {
+		t.Fatalf("build auth service: %v", err)
+	}
+
+	authSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"email":"blocked@example.com","status":"active"}`))
+	}))
+	defer authSrv.Close()
+
+	s := &Server{
+		auth:         svc,
+		ssoBaseURL:   authSrv.URL,
+		ssoPublicURL: "https://auth.allenwei.top",
+		spSecret:     "sp",
+		spHost:       "tool.allenwei.top",
+	}
+	state := "state-1"
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/callback?ticket=t&state="+state, nil)
+	req.AddCookie(&http.Cookie{
+		Name:  ssoStateCookie,
+		Value: state + "|" + base64.RawURLEncoding.EncodeToString([]byte("/")),
+	})
+	rec := httptest.NewRecorder()
+	s.authSSOCallback(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403, body = %s", rec.Code, rec.Body)
+	}
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "toolbox_session" && c.Value != "" {
+			t.Fatal("must not issue session for a non-allowlisted email")
+		}
 	}
 }
 
