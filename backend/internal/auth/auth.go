@@ -235,6 +235,9 @@ func (s *Service) AllowedEmails() []string {
 	return out
 }
 
+// CookieSecure 供 SSO 的 state Cookie 复用同一套安全属性。
+func (s *Service) CookieSecure() bool { return s != nil && s.cookieSecure }
+
 // UID 由邮箱派生，换 AUTH_SECRET 不影响账号数据，换 salt 会导致所有账号对不上。
 func (s *Service) UID(email string) string {
 	mac := hmac.New(sha256.New, s.uidSalt)

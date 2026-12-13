@@ -163,6 +163,7 @@ func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
 			"authenticated":   false,
 			"enabled":         true,
 			"devLoginEnabled": s.auth.DevLoginEnabled,
+			"sso":             s.ssoEnabled(),
 		})
 		return
 	}
@@ -170,6 +171,7 @@ func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
 		"authenticated":   true,
 		"enabled":         true,
 		"devLoginEnabled": s.auth.DevLoginEnabled,
+		"sso":             s.ssoEnabled(),
 		"role":            s.roleOf(r, user.UID),
 		"quota":           s.usageOf(r, user.UID),
 		"email":           user.Email,

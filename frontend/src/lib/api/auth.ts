@@ -22,6 +22,7 @@ export interface Me {
   role?: 'admin' | 'member'
   quota?: Usage | null
   devLoginEnabled?: boolean
+  sso?: boolean
 }
 
 export class AuthError extends Error {

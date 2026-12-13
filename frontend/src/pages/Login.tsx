@@ -26,6 +26,10 @@ export default function LoginPage() {
     navigate(target, { replace: true })
   }
 
+  const goSSO = () => {
+    window.location.href = `/api/v1/auth/sso?next=${encodeURIComponent(target)}`
+  }
+
   const handleRequest = async (event: FormEvent) => {
     event.preventDefault()
     setError('')
@@ -78,6 +82,15 @@ export default function LoginPage() {
           <span className="app-brand__mark">TB</span>
           <span>Toolbox</span>
         </div>
+
+        {me?.sso && (
+          <div style={{ marginBottom: 16 }}>
+            <button type="button" className="login-form__submit" onClick={goSSO}>
+              使用统一账号登录
+            </button>
+            <p className="login__hint">一次登录可在 ai / tool / trip 之间通行。</p>
+          </div>
+        )}
 
         {me?.enabled === false ? (
           <p className="login__hint">服务端没有启用登录能力，请先配置 AUTH_SECRET 与 AUTH_UID_SALT。</p>

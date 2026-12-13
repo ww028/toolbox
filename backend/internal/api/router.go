@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -45,6 +46,13 @@ type Server struct {
 	defaultQuota int64
 	// 低于这个剩余空间就拒绝写入，保护同分区的其他站点
 	minFreeDisk int64
+
+	// 统一登录（auth.allenwei.top）；任一为空则 SSO 关闭，保留本站验证码登录。
+	ssoBaseURL   string
+	ssoPublicURL string
+	spSecret     string
+	spHost       string
+	appBaseURL   string
 }
 
 func NewRouter(svc *service.Service, maxUploadBytes, maxEbookBytes int64, authSvc *auth.Service, images store.ImageStore, ebooks store.EbookStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
@@ -78,6 +86,11 @@ func NewRouter(svc *service.Service, maxUploadBytes, maxEbookBytes int64, authSv
 		maxBody:      defaultMaxRequestBytes,
 		defaultQuota: defaultQuota,
 		minFreeDisk:  envMiB("MIN_FREE_DISK_MB", 2048),
+		ssoBaseURL:   strings.TrimSpace(os.Getenv("AUTH_SSO_BASE_URL")),
+		ssoPublicURL: strings.TrimSpace(os.Getenv("AUTH_SSO_PUBLIC_URL")),
+		spSecret:     strings.TrimSpace(os.Getenv("AUTH_SP_SECRET")),
+		spHost:       strings.TrimSpace(os.Getenv("AUTH_SP_HOST")),
+		appBaseURL:   strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/"),
 	}
 	// 白名单表接进登录校验：env 与库取并集，改完立即生效
 	if authSvc != nil && allowlist != nil {
@@ -119,6 +132,8 @@ func NewRouter(svc *service.Service, maxUploadBytes, maxEbookBytes int64, authSv
 	mux.HandleFunc("POST /api/v1/auth/dev-login", s.authDevLogin)
 	mux.HandleFunc("GET /api/v1/auth/me", s.authMe)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.authLogout)
+	mux.HandleFunc("GET /api/v1/auth/sso", s.authSSOStart)
+	mux.HandleFunc("GET /api/v1/auth/callback", s.authSSOCallback)
 
 	// 存储配额：前端侧栏进度条与超额提示共用
 	mux.HandleFunc("GET /api/v1/quota", s.requireAuth(s.quotaInfo))
