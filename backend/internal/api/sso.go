@@ -97,7 +97,7 @@ func (s *Server) authSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	email, err := s.consumeTicket(r.Context(), ticket)
+	email, sid, err := s.consumeTicket(r.Context(), ticket)
 	if err != nil {
 		log.Printf("sso consume ticket: %v", err)
 		writeError(w, http.StatusBadGateway, "sso_failed", "统一登录校验失败，请重试")
@@ -119,20 +119,21 @@ func (s *Server) authSSOCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	s.auth.SetCookie(w, email)
+	// sid 存进本站会话，后续体检与全局退出都靠它。
+	s.auth.SetCookie(w, email, sid)
 	http.Redirect(w, r, next, http.StatusFound)
 }
 
 // consumeTicket 用站间密钥向 auth 换身份；ticket 只由服务端消费。
-func (s *Server) consumeTicket(ctx context.Context, ticket string) (string, error) {
+func (s *Server) consumeTicket(ctx context.Context, ticket string) (string, string, error) {
 	payload, err := json.Marshal(map[string]string{"ticket": ticket, "host": s.spHost})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
 		strings.TrimRight(s.ssoBaseURL, "/")+"/api/consume", bytes.NewReader(payload))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-SP-Key", s.spSecret)
@@ -140,23 +141,24 @@ func (s *Server) consumeTicket(ctx context.Context, ticket string) (string, erro
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("consume ticket: status %d", resp.StatusCode)
+		return "", "", fmt.Errorf("consume ticket: status %d", resp.StatusCode)
 	}
 	var out struct {
 		Email string `json:"email"`
+		SID   string `json:"sid"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&out); err != nil {
-		return "", err
+		return "", "", err
 	}
 	email := strings.ToLower(strings.TrimSpace(out.Email))
 	if email == "" {
-		return "", errors.New("consume ticket: empty email")
+		return "", "", errors.New("consume ticket: empty email")
 	}
-	return email, nil
+	return email, strings.TrimSpace(out.SID), nil
 }
 
 func ssoRandomToken() string {

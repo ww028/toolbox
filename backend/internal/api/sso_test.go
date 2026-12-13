@@ -124,8 +124,11 @@ func TestConsumeTicket(t *testing.T) {
 	defer authSrv.Close()
 
 	s := &Server{ssoBaseURL: authSrv.URL, spSecret: "sp", spHost: "tool.allenwei.top"}
-	email, err := s.consumeTicket(context.Background(), "good")
+	email, sid, err := s.consumeTicket(context.Background(), "good")
 	if err != nil || email != "a@example.com" {
 		t.Fatalf("consume: email=%q err=%v", email, err)
+	}
+	if sid != "" {
+		t.Fatalf("sid = %q, want empty when auth does not return one", sid)
 	}
 }

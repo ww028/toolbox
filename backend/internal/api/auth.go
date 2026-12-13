@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/ww028/toolbox/backend/internal/auth"
 )
@@ -148,7 +149,8 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, email string) {
 			log.Printf("[auth] 提升管理员失败: %v", err)
 		}
 	}
-	s.auth.SetCookie(w, email)
+	// 本地验证码登录不经过 auth，没有 sid：这类会话不受统一登录的撤销影响。
+	s.auth.SetCookie(w, email, "")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "email": email, "uid": uid})
 }
 
@@ -203,7 +205,16 @@ func (s *Server) usageOf(r *http.Request, uid string) any {
 }
 
 func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
+	// 先尝试撤销 auth 的主会话（全局退出），再清本站 Cookie。
+	// auth 不可达时只记日志，不能因此让用户退不出去。
 	if s.auth != nil {
+		if user, ok := s.auth.UserFromRequest(r); ok && user.SID != "" {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			if err := s.auth.RevokeSession(ctx, user.SID); err != nil {
+				log.Printf("[auth] revoke session failed: %v", err)
+			}
+			cancel()
+		}
 		s.auth.ClearCookie(w)
 	}
 	w.WriteHeader(http.StatusNoContent)

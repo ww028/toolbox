@@ -62,6 +62,8 @@ var (
 type User struct {
 	Email string
 	UID   string
+	// SID 指向 auth 的一次登录；本地验证码登录的会话为空。
+	SID string
 }
 
 type codeEntry struct {
@@ -88,6 +90,9 @@ type Service struct {
 
 	// DevLoginEnabled 供 /auth/me 告知前端是否展示「跳过邮箱」入口
 	DevLoginEnabled bool
+
+	// guard 向 auth 体检 / 撤销统一登录的会话；未启用 SSO 时为 nil（不可用）。
+	guard *sessionGuard
 
 	mu    sync.Mutex
 	codes map[string]*codeEntry
@@ -121,7 +126,7 @@ func NewFromEnv() (*Service, error) {
 	s := &Service{
 		secret:          []byte(secret),
 		uidSalt:         []byte(salt),
-		sessionTTL:      time.Duration(envInt("AUTH_SESSION_DAYS", 30)) * 24 * time.Hour,
+		sessionTTL:      time.Duration(envInt("AUTH_SESSION_DAYS", 7)) * 24 * time.Hour,
 		codeTTL:         time.Duration(envInt("AUTH_CODE_TTL_SECONDS", 600)) * time.Second,
 		maxAttempts:     envInt("AUTH_CODE_MAX_ATTEMPTS", 5),
 		cooldown:        time.Duration(envInt("AUTH_EMAIL_RESEND_SECONDS", 60)) * time.Second,
@@ -132,6 +137,11 @@ func NewFromEnv() (*Service, error) {
 		codes:           make(map[string]*codeEntry),
 		last:            make(map[string]time.Time),
 	}
+	s.guard = newSessionGuard(
+		os.Getenv("AUTH_SSO_BASE_URL"),
+		os.Getenv("AUTH_SP_SECRET"),
+		time.Duration(envInt("AUTH_SESSION_CHECK_SECONDS", 40))*time.Second,
+	)
 	s.allowed = parseList(os.Getenv("AUTH_ALLOWED_EMAILS"))
 	s.admins = parseList(os.Getenv("ADMIN_EMAILS"))
 	s.mailer = newMailerFromEnv(s.devCode)
@@ -363,12 +373,16 @@ func randomCode() string {
 	return fmt.Sprintf("%06d", n.Int64())
 }
 
-// Sign 生成签名 Cookie 值。
-func (s *Service) Sign(email string) (string, int) {
-	payload, _ := json.Marshal(map[string]any{
+// Sign 生成签名 Cookie 值；sid 为空表示本站自签的会话。
+func (s *Service) Sign(email, sid string) (string, int) {
+	fields := map[string]any{
 		"email": normalizeEmail(email),
 		"exp":   time.Now().Add(s.sessionTTL).Unix(),
-	})
+	}
+	if sid != "" {
+		fields["sid"] = sid
+	}
+	payload, _ := json.Marshal(fields)
 	encoded := base64.RawURLEncoding.EncodeToString(payload)
 	mac := hmac.New(sha256.New, s.secret)
 	mac.Write([]byte(cookieVersion + "." + encoded))
@@ -395,6 +409,7 @@ func (s *Service) Parse(value string) (User, bool) {
 	var payload struct {
 		Email string `json:"email"`
 		Exp   int64  `json:"exp"`
+		SID   string `json:"sid"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return User{}, false
@@ -406,21 +421,31 @@ func (s *Service) Parse(value string) (User, bool) {
 	if !emailPattern.MatchString(email) {
 		return User{}, false
 	}
-	return User{Email: email, UID: s.UID(email)}, true
+	return User{Email: email, UID: s.UID(email), SID: payload.SID}, true
 }
 
 // UserFromRequest 从请求 Cookie 取登录身份。
+//
+// 统一登录签发的会话要再问 auth 一句还在不在：账号被禁用、或用户从别的
+// 站点退出时，这里返回 false，本站会话随之失效。
 func (s *Service) UserFromRequest(r *http.Request) (User, bool) {
 	cookie, err := r.Cookie(cookieName)
 	if err != nil {
 		return User{}, false
 	}
-	return s.Parse(cookie.Value)
+	user, ok := s.Parse(cookie.Value)
+	if !ok {
+		return User{}, false
+	}
+	if user.SID != "" && !s.guard.Valid(r.Context(), user.Email, user.SID) {
+		return User{}, false
+	}
+	return user, true
 }
 
-// SetCookie 下发登录 Cookie。
-func (s *Service) SetCookie(w http.ResponseWriter, email string) {
-	value, maxAge := s.Sign(email)
+// SetCookie 下发登录 Cookie；sid 来自统一登录，本地登录留空。
+func (s *Service) SetCookie(w http.ResponseWriter, email, sid string) {
+	value, maxAge := s.Sign(email, sid)
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
 		Value:    value,

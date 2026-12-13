@@ -257,7 +257,7 @@ AI（可选，出行清单的「AI 整理」与电子书 AI 共用）：
 |---|---|---|
 | `AUTH_SECRET` | 无 | 签名 Cookie 的密钥；轮换后所有人需重新登录，数据不受影响 |
 | `AUTH_UID_SALT` | 无 | 由邮箱派生账号 ID 的盐；**必须长期固定**，换了等于账号对不上 |
-| `AUTH_SESSION_DAYS` | `30` | 登录态有效期（天） |
+| `AUTH_SESSION_DAYS` | `7` | 登录态有效期（天）；必须小于 auth 的 30 天 |
 | `AUTH_CODE_TTL_SECONDS` | `600` | 验证码有效期（秒） |
 | `AUTH_ALLOWED_EMAILS` | 空 | 逗号分隔的白名单，空表示不限制（与后台维护的名单取并集）；自托管建议填上 |
 | `ADMIN_EMAILS` | 空 | 逗号分隔的管理员邮箱；命中的邮箱登录时自动获得后台权限，删掉不会自动撤权 |
@@ -273,9 +273,15 @@ AI（可选，出行清单的「AI 整理」与电子书 AI 共用）：
 | `AUTH_SP_SECRET` | 空 | 与 auth 的 `SP_SECRET` 一致，换 ticket 时放在 `X-SP-Key` |
 | `AUTH_SP_HOST` | 空 | 本站 host，必须在 auth 的 `SP_ALLOWED_HOSTS` 里 |
 | `APP_BASE_URL` | 取请求 Host | 拼本站回调地址，如 `https://tool.allenwei.top` |
+| `AUTH_SESSION_CHECK_SECONDS` | `40` | 会话体检缓存秒数，也是撤销/封禁生效的最大延迟 |
 
 统一登录的五个变量（`AUTH_SP_HOST` 以上四项 + 可选 `APP_BASE_URL`）全配才启用，缺一项就退回
 原来的验证码登录。SSO 回调里同样会判 `AUTH_ALLOWED_EMAILS` 与后台名单，不会绕过白名单。
+
+统一登录签发的会话里带 auth 的 `sid`，每次读会话会按 `AUTH_SESSION_CHECK_SECONDS` 缓存向
+auth 确认一次：账号被禁用、或用户从别的站点退出时，本站会话立刻失效。本站登出会调 auth
+的 `/api/session/revoke` 撤销这一次登录，另外两个站点随后自行下线。auth 不可达时按有效
+处理，避免它挂掉把所有人挡在门外。本地验证码登录的会话不带 `sid`，不受其他站点登出影响。
 
 前端构建期可选 `VITE_API_BASE`，默认 `/api/v1`（同域部署无需设置）。
 
