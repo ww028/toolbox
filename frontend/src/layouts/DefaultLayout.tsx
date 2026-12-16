@@ -23,6 +23,22 @@ export default function DefaultLayout() {
   const location = useLocation()
   const [navOpen, setNavOpen] = useState(false)
 
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
+
+  async function handleSignOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    try {
+      await signOut()
+    } catch {
+      setSignOutError('退出未确认，请检查网络后重试。')
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
   useEffect(() => {
     setNavOpen(false)
   }, [location.pathname])
@@ -114,9 +130,10 @@ export default function DefaultLayout() {
                 </div>
               )}
             </div>
-            <button type="button" className="link-button" onClick={() => void signOut()}>
-              退出
+            <button type="button" className="link-button" disabled={signingOut} onClick={() => void handleSignOut()}>
+              {signingOut ? '退出中…' : '退出'}
             </button>
+            {signOutError && <span className="app-account__error" role="alert">{signOutError}</span>}
           </div>
         )}
       </aside>

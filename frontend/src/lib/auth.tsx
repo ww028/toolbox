@@ -39,11 +39,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh])
 
   const signOut = useCallback(async () => {
-    try {
-      await apiLogout()
-    } finally {
-      setMe({ authenticated: false, enabled: true })
-    }
+    await apiLogout()
+    setMe({ authenticated: false, enabled: true })
   }, [])
 
   return <AuthContext.Provider value={{ me, loading, refresh, signOut }}>{children}</AuthContext.Provider>
