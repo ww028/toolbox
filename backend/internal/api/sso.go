@@ -47,7 +47,8 @@ func (s *Server) authSSOStart(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		Secure:   s.auth.CookieSecure(),
 		SameSite: http.SameSiteLaxMode,
-		MaxAge:   300,
+		// 30 分钟：必须覆盖验证码有效期（10 分钟）加上查收/重发的时间
+		MaxAge: 1800,
 	})
 
 	base := s.appBaseURL

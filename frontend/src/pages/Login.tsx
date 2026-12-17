@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { AuthError, devLogin, requestLoginCode, verifyLoginCode } from '@/lib/api/auth'
 import { useAuth } from '@/lib/auth'
@@ -17,6 +17,16 @@ export default function LoginPage() {
   const [stage, setStage] = useState<'email' | 'code'>('email')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // 启用了统一登录时直接无感跳到 auth.allenwei.top；本地验证码表单只在未启用 SSO 时作兜底
+  const ssoUrl =
+    me?.sso && !me.authenticated && !isLocalMode
+      ? `/api/v1/auth/sso?next=${encodeURIComponent(target)}`
+      : ''
+
+  useEffect(() => {
+    if (ssoUrl) window.location.replace(ssoUrl)
+  }, [ssoUrl])
 
   if (isLocalMode) return <Navigate to="/" replace />
   if (me?.authenticated) return <Navigate to={target} replace />
@@ -83,16 +93,15 @@ export default function LoginPage() {
           <span>Toolbox</span>
         </div>
 
-        {me?.sso && (
-          <div style={{ marginBottom: 16 }}>
+        {me?.sso ? (
+          <div>
+            <p className="login__hint">正在前往统一账号登录…</p>
             <button type="button" className="login-form__submit" onClick={goSSO}>
-              使用统一账号登录
+              继续登录
             </button>
             <p className="login__hint">一次登录可在 ai / tool / trip 之间通行。</p>
           </div>
-        )}
-
-        {me?.enabled === false ? (
+        ) : me?.enabled === false ? (
           <p className="login__hint">服务端没有启用登录能力，请先配置 AUTH_SECRET 与 AUTH_UID_SALT。</p>
         ) : stage === 'email' ? (
           <form className="login-form" onSubmit={(e) => void handleRequest(e)}>
