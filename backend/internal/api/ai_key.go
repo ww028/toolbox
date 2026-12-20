@@ -105,13 +105,11 @@ func (s *Server) resolveAIKey(r *http.Request) (string, aiKeySource, bool) {
 			}
 		}
 	}
-	if s.ai.Enabled {
-		if key := strings.TrimSpace(s.ai.APIKey); key != "" {
-			if userKeyPresent {
-				return key, aiKeyServerFallback, true
-			}
-			return key, aiKeyServer, true
+	if key := s.ai.ServerKey(); key != "" {
+		if userKeyPresent {
+			return key, aiKeyServerFallback, true
 		}
+		return key, aiKeyServer, true
 	}
 	return "", aiKeyNone, false
 }

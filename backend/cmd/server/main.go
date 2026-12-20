@@ -63,6 +63,8 @@ func main() {
 	}
 
 	aiCfg := api.NewAIConfigFromEnv()
+	// 从管理后台同步服务端 AI 密钥（初始拉取一次后每 30 秒刷新，env 兜底）。
+	api.StartAIKeySync(ctx, aiCfg)
 
 	// 新账号的默认存储配额；已单独配额的账号不受影响
 	quotaMB := 200

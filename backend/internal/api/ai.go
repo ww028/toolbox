@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -76,6 +77,8 @@ type AIConfig struct {
 	// userKeyCipher 负责加解密用户个人 Key；为空表示服务端未开放个人 Key
 	userKeyCipher *aiKeyCipher
 	limiter       *aiLimiter
+	// dynamicAPIKey 是管理后台下发的服务端 Key（空表示未覆盖，回退到 APIKey）。
+	dynamicAPIKey atomic.Value // string
 }
 
 func embeddedVersion(value, fallback string) string {
@@ -370,8 +373,8 @@ func (s *Server) aiConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	def := s.ai.Profiles[aiDefaultProfile]
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":          s.ai.Enabled || userKeySet,
-		"serverKeyEnabled": s.ai.Enabled,
+		"enabled":          s.ai.serverKeyEnabled() || userKeySet,
+		"serverKeyEnabled": s.ai.serverKeyEnabled(),
 		"userKeyEnabled":   s.ai.userKeyCipher != nil,
 		"userKeySet":       userKeySet,
 		"model":            def.Model,
