@@ -18,6 +18,7 @@ import (
 	"github.com/ww028/toolbox/backend/internal/auth"
 	"github.com/ww028/toolbox/backend/internal/service"
 	"github.com/ww028/toolbox/backend/internal/store"
+	"github.com/ww028/toolbox/backend/internal/telemetry"
 )
 
 const (
@@ -53,6 +54,9 @@ type Server struct {
 	spSecret     string
 	spHost       string
 	appBaseURL   string
+
+	// telemetry 上报访问事件到 allenwei-admin；未配置密钥时为 nil（禁用）。
+	telemetry *telemetry.Client
 }
 
 func NewRouter(svc *service.Service, maxUploadBytes, maxEbookBytes int64, authSvc *auth.Service, images store.ImageStore, ebooks store.EbookStore, aiCfg *AIConfig, transfers store.TransferStore, transferDir string, transferMax int64, quota store.QuotaStore, defaultQuota int64, allowlist store.AllowlistStore, checklists store.ChecklistStore, aiKeys store.UserAIKeyStore) http.Handler {
@@ -91,6 +95,7 @@ func NewRouter(svc *service.Service, maxUploadBytes, maxEbookBytes int64, authSv
 		spSecret:     strings.TrimSpace(os.Getenv("AUTH_SP_SECRET")),
 		spHost:       strings.TrimSpace(os.Getenv("AUTH_SP_HOST")),
 		appBaseURL:   strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/"),
+		telemetry:    telemetry.FromEnv("tool", "ADMIN_PROJECT_KEY"),
 	}
 	// 白名单表接进登录校验：env 与库取并集，改完立即生效
 	if authSvc != nil && allowlist != nil {

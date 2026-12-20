@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ww028/toolbox/backend/internal/auth"
+	"github.com/ww028/toolbox/backend/internal/telemetry"
 )
 
 type userCtxKey struct{}
@@ -150,7 +151,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, email string) {
 		}
 	}
 	// 本地验证码登录不经过 auth，没有 sid：这类会话不受统一登录的撤销影响。
-	s.auth.SetCookie(w, email, "")
+	s.auth.SetCookie(w, email, "", "")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "email": email, "uid": uid})
 }
 
@@ -168,6 +169,11 @@ func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
 			"sso":             s.ssoEnabled(),
 		})
 		return
+	}
+	if user.AuthUID != "" {
+		s.telemetry.TrackOpen(telemetry.Event{
+			UID: user.AuthUID, LocalUserID: user.UID, Path: "/", Session: user.SID,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated":   true,

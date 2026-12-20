@@ -62,6 +62,8 @@ var (
 type User struct {
 	Email string
 	UID   string
+	// AuthUID 是统一登录（auth.allenwei.top）的 uid；本地验证码登录时为空。
+	AuthUID string
 	// SID 指向 auth 的一次登录；本地验证码登录的会话为空。
 	SID string
 }
@@ -374,13 +376,16 @@ func randomCode() string {
 }
 
 // Sign 生成签名 Cookie 值；sid 为空表示本站自签的会话。
-func (s *Service) Sign(email, sid string) (string, int) {
+func (s *Service) Sign(email, sid, authUID string) (string, int) {
 	fields := map[string]any{
 		"email": normalizeEmail(email),
 		"exp":   time.Now().Add(s.sessionTTL).Unix(),
 	}
 	if sid != "" {
 		fields["sid"] = sid
+	}
+	if authUID != "" {
+		fields["auid"] = authUID
 	}
 	payload, _ := json.Marshal(fields)
 	encoded := base64.RawURLEncoding.EncodeToString(payload)
@@ -410,6 +415,7 @@ func (s *Service) Parse(value string) (User, bool) {
 		Email string `json:"email"`
 		Exp   int64  `json:"exp"`
 		SID   string `json:"sid"`
+		AUid  string `json:"auid"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return User{}, false
@@ -421,7 +427,7 @@ func (s *Service) Parse(value string) (User, bool) {
 	if !emailPattern.MatchString(email) {
 		return User{}, false
 	}
-	return User{Email: email, UID: s.UID(email), SID: payload.SID}, true
+	return User{Email: email, UID: s.UID(email), AuthUID: payload.AUid, SID: payload.SID}, true
 }
 
 // UserFromRequest 从请求 Cookie 取登录身份。
@@ -444,8 +450,8 @@ func (s *Service) UserFromRequest(r *http.Request) (User, bool) {
 }
 
 // SetCookie 下发登录 Cookie；sid 来自统一登录，本地登录留空。
-func (s *Service) SetCookie(w http.ResponseWriter, email, sid string) {
-	value, maxAge := s.Sign(email, sid)
+func (s *Service) SetCookie(w http.ResponseWriter, email, sid, authUID string) {
+	value, maxAge := s.Sign(email, sid, authUID)
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
 		Value:    value,

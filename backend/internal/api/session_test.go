@@ -87,7 +87,7 @@ func TestRevokedSessionIsRejected(t *testing.T) {
 	defer authSrv.Close()
 
 	svc := buildAuthService(t, authSrv.URL)
-	value, _ := svc.Sign("gone@example.com", "revoked-sid")
+	value, _ := svc.Sign("gone@example.com", "revoked-sid", "")
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
 	req.AddCookie(&http.Cookie{Name: "toolbox_session", Value: value})
 	if _, ok := svc.UserFromRequest(req); ok {
@@ -105,7 +105,7 @@ func TestLocalSessionIgnoresGuard(t *testing.T) {
 	defer authSrv.Close()
 
 	svc := buildAuthService(t, authSrv.URL)
-	value, _ := svc.Sign("local@example.com", "")
+	value, _ := svc.Sign("local@example.com", "", "")
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
 	req.AddCookie(&http.Cookie{Name: "toolbox_session", Value: value})
 	if _, ok := svc.UserFromRequest(req); !ok {
@@ -142,7 +142,7 @@ func TestLogoutRevokesAuthSession(t *testing.T) {
 
 	svc := buildAuthService(t, authSrv.URL)
 	s := &Server{auth: svc}
-	value, _ := svc.Sign("out@example.com", "sid-logout")
+	value, _ := svc.Sign("out@example.com", "sid-logout", "")
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
 	req.AddCookie(&http.Cookie{Name: "toolbox_session", Value: value})
 	rec := httptest.NewRecorder()
@@ -164,7 +164,7 @@ func TestGuardFailsOpenOnOutage(t *testing.T) {
 	defer authSrv.Close()
 
 	svc := buildAuthService(t, authSrv.URL)
-	value, _ := svc.Sign("outage@example.com", "sid-outage")
+	value, _ := svc.Sign("outage@example.com", "sid-outage", "")
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
 	req.AddCookie(&http.Cookie{Name: "toolbox_session", Value: value})
 	if _, ok := svc.UserFromRequest(req); !ok {
